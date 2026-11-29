@@ -76,16 +76,18 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
         panel.addView(head)
         panel.addView(text("settings", 21f, MUTED, hand).apply { setPadding(0, dp(4), 0, dp(12)) })
 
-        row("Finish", "Brushed Visconti, the Alfa green. Light blue and grey were the WM-EX610's own.", finishRow())
-        row("Mechanism sounds", "Keys, door, tape seating, the motor winding.", choice(listOf("On" to true, "Off" to false), { Prefs.sounds }) { Prefs.sounds = it })
-        row("Tape hiss", "A faint ferric hiss under the music.", choice(listOf("Off" to false, "Subtle" to true), { Prefs.hiss }) { Prefs.hiss = it })
-        row("Fast wind", "Real is 30 times play speed, as on the machine.", choice(listOf("Real" to 30, "Quick" to 60), { Prefs.windX }) { Prefs.windX = it })
+        // One settings order for every Cerniera app (29 Nov 2026), as in Fold Widgets:
+        // what the deck does first (the tape, then the shelf), then how it looks, moves and sounds
         row("Auto reverse", "Turn round at the end of a side instead of stopping.", choice(listOf("On" to true, "Off" to false), { Deck.autoRev }) { if (it != Deck.autoRev) Deck.toggle("autoRev") })
+        row("Fast wind", "Real is 30 times play speed, as on the machine.", choice(listOf("Real" to 30, "Quick" to 60), { Prefs.windX }) { Prefs.windX = it })
         row("Mega Bass", "The phone's bass boost on the tape.", choice(listOf("On" to true, "Off" to false), { Deck.megaBass }) { if (it != Deck.megaBass) Deck.toggle("megaBass") })
+        row("Tape hiss", "A faint ferric hiss under the music.", choice(listOf("Off" to false, "Subtle" to true), { Prefs.hiss }) { Prefs.hiss = it })
+        row("Shelf order", "Artist and album have an A–Z index in the door's edge.", choice(listOf("Artist" to "artist", "Album" to "album", "Newest" to "newest"), { Prefs.order }) { if (it != Prefs.order) { Prefs.order = it; shelfChanged() } })
+        row("Singles tapes", "An artist's singles share one tape.", choice(listOf("On" to true, "Off" to false), { Prefs.singles }) { if (it != Prefs.singles) { Prefs.singles = it; shelfChanged() } })
+        row("Finish", "Brushed Visconti, the Alfa green. Light blue and grey were the WM-EX610's own.", finishRow())
         row("Concentrato", "The deck empties as the tape winds faster.", choice(listOf("On" to true, "Off" to false), { Prefs.concentrato }) { Prefs.concentrato = it })
         row("Door swing on unfolding", "Turn off if it doubles up with Fold Motion.", choice(listOf("On" to true, "Off" to false), { Prefs.doorSwing }) { Prefs.doorSwing = it })
-        row("Singles tapes", "An artist's singles share one tape.", choice(listOf("On" to true, "Off" to false), { Prefs.singles }) { if (it != Prefs.singles) { Prefs.singles = it; shelfChanged() } })
-        row("Shelf order", "Artist and album have an A–Z index in the door's edge.", choice(listOf("Artist" to "artist", "Album" to "album", "Newest" to "newest"), { Prefs.order }) { if (it != Prefs.order) { Prefs.order = it; shelfChanged() } })
+        row("Mechanism sounds", "Keys, door, tape seating, the motor winding.", choice(listOf("On" to true, "Off" to false), { Prefs.sounds }) { Prefs.sounds = it })
         row("Haptics", "A click under every key.", choice(listOf("On" to true, "Off" to false), { Prefs.haptics }) { Prefs.haptics = it })
     }
 
