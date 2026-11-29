@@ -192,3 +192,34 @@ Mechack: Nastro is a fusion of the 90s and 00s with something forward-looking, s
 **Low light, second version** (Mechack: the symbols were hard to make out in low light). The glow had turned the symbols amber on the cream caps, which barely differ in tone. Now the caps dim with the room, as they would with its light gone, and the symbols are lit from behind in warm white within an amber halo: light on a dark key. A waiting tape rings play's cap with a breathing light rather than tinting its symbol, which had the same problem in daylight.
 
 **Keys lit by the room.** The light sensor, smoothed over about a second: below about 40 lux the keys' symbols are backlit with a warm glow, like a car's dashboard at night, fully by 4 lux; from about 1,500 lux (daylight) to 15,000 (sun) their engraving reads deeper.
+
+## Eleventh review, 27 Nov: no readout, a window onto the whole tape, the J-card
+
+Mechack: the readout repeats what the now-playing notification already says. Take it off and give the cassette the room, at the size it has when the phone is open, and show what's playing in the tape window.
+
+**The readout has gone from the face.** It was the WM-EX610's remote, not its body, and the body had a window onto the tape. What it carried is shown elsewhere: playing by the lit bead ring and the latched play key; the side by the large A or B on the tape's own label; winding by the reels. The counter goes with it, since as far as known the EX610's body had none (general knowledge, not confirmed) and the packs on the reels show how far through the side you are. The tabletop deck's front panel keeps its readout, as a deck's front panel has one.
+
+**A window onto the whole cassette.** The lid now runs from the top of the face to the keys. The slim lens over the hubs is now a window with rounded corners showing the whole face of the shell (56 by 92 mm where it fits, the label included), at the tape's real size, the same size and position as in the open compartment. Where the lid is shorter, the window shows less of the shell's ends first, keeping clear of AUTO REVERSE above and the wordmark below.
+
+**The J-card, on touch.** Hold the window still and the J-card slides up over the glass inside the window: its spine in the album's colour, written with the album (or the mixtape's name) and the cover in the corner, then SIDE A or B and that side's tracks written in biro, a pencil tick by the one playing. A long side scrolls so the playing track is in view. Let go and it slides away. Turned on its side, the face still turns with the phone but the card turns to stand upright, as the keys' symbols do. A finger that moves instead winds the reel it is on (which now starts once the finger moves about 8 dp rather than at the first touch, so a held finger doesn't stop the tape) or turns the tape over. Folded only: open, the tape is in your hand's reach and the card stays in its case.
+
+## Twelfth review, 28 Nov: the cover's tape is the reference
+
+Mechack, from two recordings: the window onto the whole shell was far too big, and the tapes on the two screens still didn't line up. The cover's tape should be as big as physically possible, and the open compartment's tape should follow it.
+
+**Why they didn't line up.** The cover drew the tape at life size from the cover's reported density, while the open half, barely wider than a cassette, drew it as big as its width allowed: two different sizes. The position was carried across in pixels between screens of different densities.
+
+**Now.** The cover's tape is as big as its lid holds, the whole shell inside the lid. Its size and how far down the screen it sits are kept as shares of the screen's height (assuming the cover and inner screens are about the same height on the phone: general knowledge, not measured), and the open compartment takes both, its drive ends shortening to make room. The open half also records the most it has room for, so the cover never draws a tape the open phone can't match. Across the phone the two can't both be at their largest and on the same line unless the screens are the same width, so each is centred in its own width.
+
+**The window** is a pill over the reels and their packs again (34 by 80 mm of the shell), as on the WM-10. Holding it brings the J-card up over the whole lid, since the pill is too narrow to read a card in.
+
+Concepts for the cover face pushed to the mandate's edges are on the design canvas "Nastro: pushing the mandate": Batteria, Fanale, Catenaria, Nastro libero and Colonna.
+
+## Thirteenth review, 28 Nov: Fanale
+
+Mechack chose Fanale from the five concepts in the studio ("Nastro studio: pushing the mandate"). The Alfa rear lamp, a ring of beads with a beaded bar running inboard, becomes the counter the readout took with it.
+
+- **The bar.** A dark lamp housing runs up the lid's hinge edge (the left, folded). Its beads are the side, bottom to top: lit beads are what has played, one bright head where the tape is now (glowing more while the tape moves, and more again in a dark room), unlit beads holding an ember.
+- **The gaps.** A bead is left out wherever a track starts, so the music sensor's gaps can be seen; beads past the end of the music, the blank tail, are dark.
+- **Ring and bar, one lamp.** A fine beaded line runs from the bar's foot under rewind into the ring round play, lit while the tape plays. Turned on its side, it follows play as the keys glide into their reversed order.
+- **Nothing written under the window** (Mechack, 28 Nov). A first build engraved SIDE A · TRACK 3 OF 7 there; an engraving is permanent, so words that change with the tape had no logic, and the bar and its gaps already say it.

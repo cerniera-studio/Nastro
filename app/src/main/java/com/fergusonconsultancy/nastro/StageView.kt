@@ -282,27 +282,6 @@ class StageView(ctx: Context) : View(ctx) {
         if (t != 0) Light.rotation = android.view.Surface.ROTATION_0
     }
 
-    /** The screen's own pixels per millimetre: the tape is drawn no bigger than a real one. */
-    private val pxPerMm get() = resources.displayMetrics.xdpi / 25.4f
-
-    /**
-     * The scale to draw the tape at on this layout, in px per mm (14 Nov 2026). Mechack: the tape
-     * behind the cover's lens looked bigger than the one in the open compartment; one tape, one size.
-     * Each screen's upright layout records how big the tape can be there, as a fraction of its real
-     * size; every layout draws it no bigger than both screens allow, so it is the same physical size
-     * folded and open.
-     */
-    private fun matched(here: String?, other: String, geom: (Float) -> PlayerGeom): Float {
-        // 24 Nov 2026: no longer matched in pixels. That took the two screens to share one density, but
-        // the open phone's 1880 px span a screen about 136 mm wide (roughly 350 ppi) against the cover's
-        // roughly 420, so equal pixels made the open tape the smaller one, and held the cover's back to it.
-        // The size the two share is the real one: each screen draws the tape as near its real size as it
-        // has room for. Open and upright, the half screen is barely wider than a cassette, so the room
-        // runs out at about its real size; it needs no cap there, which also keeps the open screen's
-        // reported dpi (not trusted) out of it. Folded, the cover's own dpi holds it to life size.
-        return if (here == "main") 0f else pxPerMm
-    }
-
     private fun layoutAll() {
         val L = pl.toFloat(); val T = pt.toFloat()
         val W = (fw - pl - pr).toFloat(); val H = (fh - pt - pb).toFloat()
@@ -315,9 +294,10 @@ class StageView(ctx: Context) : View(ctx) {
             val half = Hf / 2f
             val g = dp(10f)
             val bleed = RectF(0f, 0f, Wf, half)
-            val m = matched("main", "cover") { PlayerGeom.bay(L + g, T + g, W - g * 2, half - T - g * 2, bleed, it) }
-            deck = PlayerGeom.bay(L + g, T + g, W - g * 2, half - T - g * 2, bleed, m)
-            face = PlayerGeom.face(L + g, T + g, W - g * 2, half - T - g * 2, bleed, m)
+            // the cover's tape size, carried over (as a share of the screen's height)
+            val ck = Prefs.tapeF("coverK") * Hf
+            deck = PlayerGeom.bay(L + g, T + g, W - g * 2, half - T - g * 2, bleed, ck)
+            face = PlayerGeom.face(L + g, T + g, W - g * 2, half - T - g * 2, bleed, deck?.k ?: 0f)
             shelfBg.set(0f, half, Wf, Hf)
             if (tabletop) {
                 // the lower half is the deck's front panel; there is no shelf to reach
@@ -333,10 +313,14 @@ class StageView(ctx: Context) : View(ctx) {
             val bleed = RectF(half, 0f, Wf, Hf)
             // the hole runs across the body's whole width: under the hinge one side, the bezel the other
             val bw = Wf - pr - half
-            val m = matched("main", "cover") { PlayerGeom.bay(half, T + g, bw, H - g * 2, bleed, it) }
-            deck = PlayerGeom.bay(half, T + g, bw, H - g * 2, bleed, m)
-            face = PlayerGeom.face(half + g, T + g, bw, H - g * 2, bleed, m)
-            deck?.let { Prefs.setAnchor(it.tx - half, it.ty) }
+            // 28 Nov 2026, Mechack: the cover's tape is the reference. Open, the tape takes the cover's size
+            // and sits as far down the screen as it does there, both read as shares of the screen's height;
+            // and the most this half has room for is kept, so the cover never outgrows it
+            val ck = Prefs.tapeF("coverK") * Hf
+            val cy = Prefs.tapeF("coverCy") * Hf
+            deck = PlayerGeom.bay(half, T + g, bw, H - g * 2, bleed, ck, if (ck > 0f && cy > 0f) cy else -1f)
+            face = PlayerGeom.face(half + g, T + g, bw, H - g * 2, bleed, deck?.k ?: 0f)
+            deck?.let { Prefs.setTapeF("mainMax", it.kMax / Hf) }
             shelfBg.set(0f, 0f, half, Hf)
             shelfArea.set(L + dp(12f), T + dp(6f), half - dp(12f), T + H - dp(6f))
         } else {
@@ -344,8 +328,10 @@ class StageView(ctx: Context) : View(ctx) {
             val off = v * Wf * 1.04f
             val g = dp(8f)
             val bleed = RectF(off, 0f, Wf + off, Hf)
-            val m = matched(if (H > W) "cover" else null, "main") { PlayerGeom.face(L + g + off, T + g, W - g * 2, H - g * 2, bleed, it) }
-            deck = PlayerGeom.face(L + g + off, T + g, W - g * 2, H - g * 2, bleed, m, if (H > W) Prefs.anchor() else null)
+            // the cover's tape as big as its lid holds, but never bigger than the open compartment can match
+            val cap = Prefs.tapeF("mainMax") * Hf
+            deck = PlayerGeom.face(L + g + off, T + g, W - g * 2, H - g * 2, bleed, cap)
+            if (H > W) deck?.let { Prefs.setTapeF("coverK", it.k / Hf); Prefs.setTapeF("coverCy", it.ty / Hf) }
             val so = (1 - v) * Wf * 1.04f
             shelfBg.set(-so, 0f, Wf - so, Hf)
             shelfArea.set(L + dp(10f) - so, T + dp(6f), L + W - dp(10f) - so, T + H - dp(6f))
@@ -479,6 +465,12 @@ class StageView(ctx: Context) : View(ctx) {
         if (abs(orderTarget - orderNow) < 0.003f) orderNow = orderTarget
         live.glyph = glyphNow; live.order = orderNow
         keyState(dt); roomLight(dt)
+        // the J-card: up briskly, away a touch slower; folding or opening puts it away
+        if (open || view > 0.5f) cardShown = false
+        val cardTarget = if (cardShown) 1f else 0f
+        cardNow += (cardTarget - cardNow) * (1 - exp(-dt / if (cardShown) 0.07f else 0.09f))
+        if (abs(cardTarget - cardNow) < 0.002f) cardNow = cardTarget
+        live.jcard = cardNow
         val P = panel
         if (open && tabletop && P != null) {
             painter.bay(c, G, live)
@@ -530,7 +522,7 @@ class StageView(ctx: Context) : View(ctx) {
         painter.edge(c, fw.toFloat(), fh.toFloat(), screenRadius())
 
         val busy = Deck.animating() || Deck.mode == Deck.Mode.PLAY || swing < 1f || shake > 0 || abs(view - viewTarget) > 0.001f ||
-            !scroller.isFinished || keysSettling || roomSettling || glyphNow != glyphTarget || orderNow != orderTarget || railWake > 0.01f || lean.any { abs(it) > 0.05f } || proximity.values.any { it > 0.02f } || (pressed != null && now - pressedAt < 200) || live.cellPop > 0f || carry != null || homeSlot != null
+            !scroller.isFinished || keysSettling || roomSettling || glyphNow != glyphTarget || orderNow != orderTarget || railWake > 0.01f || lean.any { abs(it) > 0.05f } || proximity.values.any { it > 0.02f } || (pressed != null && now - pressedAt < 200) || live.cellPop > 0f || carry != null || homeSlot != null || cardNow != (if (cardShown) 1f else 0f)
         if (busy) postInvalidateOnAnimation()
     }
 
@@ -620,6 +612,32 @@ class StageView(ctx: Context) : View(ctx) {
     private var vt: VelocityTracker? = null
     private var wasPlaying = false
     private var wheelFrom: Pair<Float, Float>? = null           // y, volume
+
+    // ---- the J-card (27 Nov 2026) -------------------------------------------------------------------
+    // Folded, hold the window still and the J-card slides up over the glass, the side's tracks on it
+    // and a tick by the one playing; let go and it slides away. A finger that moves instead winds the
+    // reel it is on, or turns the tape over, as before.
+    private var cardShown = false
+    private var cardNow = 0f
+    /** A finger down on a hub, not yet moved enough to be winding: hub x, y, the angle it came down at, which reel. */
+    private var hubDown: FloatArray? = null
+    private var hubLeft = true
+    private var winX = 0f; private var winY = 0f
+    private val showCard = Runnable {
+        if (!open && view < 0.5f && Deck.tape != null && wind == null) {
+            cardShown = true; hubDown = null; swipeFrom = null
+            haptic(HapticFeedbackConstants.LONG_PRESS); Sfx.play(Sfx.S.WIND_KEY, 0.25f)
+            parent?.requestDisallowInterceptTouchEvent(true)
+            invalidate()
+        }
+    }
+
+    private fun startWind(hx: Float, hy: Float, a0: Float, left: Boolean) {
+        removeCallbacks(showCard)
+        wind = Triple(hx, hy, a0); windLeft = left
+        wasPlaying = Deck.mode == Deck.Mode.PLAY
+        Deck.stop(); Deck.dragging = true; parent?.requestDisallowInterceptTouchEvent(true)
+    }
 
     private fun hub(G: PlayerGeom, left: Boolean): Pair<Float, Float> {
         // the hub's centre in the shell's millimetres, turned onto the screen as the tape is drawn
@@ -780,12 +798,16 @@ class StageView(ctx: Context) : View(ctx) {
                 G.wheel?.let { if (it.near(x, y, dp(16f))) { wheelFrom = y to volume(); parent?.requestDisallowInterceptTouchEvent(true); return true } }
                 val inWin = x > G.win.left && x < G.win.right && y > G.win.top && y < G.win.bottom
                 if (inWin && Deck.door < 0.05f && Deck.pending == null && (open || view < 0.5f)) {
+                    winX = x; winY = y
+                    // folded, holding the window still brings up the J-card
+                    if (!open) postDelayed(showCard, 320)
                     for (left in listOf(true, false)) {
                         val (hx, hy) = hub(G, left)
                         if (hypot(x - hx, y - hy) < Deck.PACK_R * G.k * 1.05f && !Deck.hold) {
-                            wind = Triple(hx, hy, atan2(y - hy, x - hx)); windLeft = left
-                            wasPlaying = Deck.mode == Deck.Mode.PLAY
-                            Deck.stop(); Deck.dragging = true; parent?.requestDisallowInterceptTouchEvent(true)
+                            // open, there is no card: the reel is caught at once, as before
+                            if (open) { startWind(hx, hy, atan2(y - hy, x - hx), left); return true }
+                            hubDown = floatArrayOf(hx, hy, atan2(y - hy, x - hx)); hubLeft = left
+                            parent?.requestDisallowInterceptTouchEvent(true)
                             return true
                         }
                     }
@@ -825,6 +847,12 @@ class StageView(ctx: Context) : View(ctx) {
                     removeCallbacks(pickUp); startCarry(ds, x, y); carryMoved = x - downX; return true
                 }
                 wheelFrom?.let { (y0, v0) -> setVolume((v0 + (y0 - y) / dp(220f)).coerceIn(0f, 1f)); invalidate(); return true }
+                if (cardShown) return true
+                if (hypot(x - winX, y - winY) > dp(8f)) {
+                    removeCallbacks(showCard)
+                    // the finger has moved on a hub: it winds that reel, from where it came down
+                    hubDown?.let { h -> hubDown = null; startWind(h[0], h[1], h[2], hubLeft) }
+                }
                 wakeLegends(C, x, y)
                 wind?.let { (hx, hy, a0) ->
                     val a = atan2(y - hy, x - hx)
@@ -845,6 +873,8 @@ class StageView(ctx: Context) : View(ctx) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(pickUp)
+                removeCallbacks(showCard); hubDown = null
+                if (cardShown) { cardShown = false; swipeFrom = null; invalidate(); return true }
                 if (carry != null) { endCarry(G, x, y, e.actionMasked == MotionEvent.ACTION_UP); downSlot = null; return true }
                 downSlot = null
                 if (indexing) { indexing = false; railTouchedAt = SystemClock.uptimeMillis(); invalidate(); return true }
