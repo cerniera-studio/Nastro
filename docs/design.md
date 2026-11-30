@@ -223,3 +223,13 @@ Mechack chose Fanale from the five concepts in the studio ("Nastro studio: pushi
 - **The gaps.** A bead is left out wherever a track starts, so the music sensor's gaps can be seen; beads past the end of the music, the blank tail, are dark.
 - **Ring and bar, one lamp.** A fine beaded line runs from the bar's foot under rewind into the ring round play, lit while the tape plays. Turned on its side, it follows play as the keys glide into their reversed order.
 - **Nothing written under the window** (Mechack, 28 Nov). A first build engraved SIDE A · TRACK 3 OF 7 there; an engraving is permanent, so words that change with the tape had no logic, and the bar and its gaps already say it.
+
+## Fourteenth review, 30 Nov: clear, smoked and opaque
+
+Mechack, from a recording of the open deck and the shelf: clear, smoked and opaque shells need a clearer distinction. Every see-through shell was painted over a near-black backing with its colour on top, so the clear M1 tape and the smoked ones were the same dark grey slab. Each shell now has a material:
+
+- **Clear** (clear, yellow): water-white with a faint cool cast and no backing, so the deck floor or the shelf shows through. The plastic is read the way real clear plastic is: by its moulding catching the light (the wall's thickness round the edge, the rings round the hub openings, the screw bosses, the window's frame between the hubs, the posts the guide rollers stand on) and a crisp glint. The clear shell's small print is light, as it now lies on a dark floor.
+- **Smoked** (oval, stripe, index, darkI): a coloured filter, from light grey smoke (oval) through blue-grey and violet to near-black (darkI, the Sony HF of the photos). The hubs sit behind the tint and show bare only through their openings; the moulding shows faintly; the reflection is strongest, as smoked plastic acts as a dark mirror.
+- **Opaque** (ferric, silver, chrome): unchanged, the tape seen only through the window.
+
+Shadows weaken with how much light the plastic passes. Main 4e9c675, Build APK 75.
