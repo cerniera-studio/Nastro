@@ -218,8 +218,16 @@ object Library {
 }
 
 /**
+ * What a shell is moulded from (30 Nov 2026, Mechack: clear, smoked and opaque must read apart).
+ * OPAQUE shows the tape only through its window. CLEAR is water-white: whatever the tape lies on
+ * shows through, and the plastic is read by its walls, bosses and glints. SMOKED is tinted: the
+ * same works, seen darker and coloured, with a glossier face.
+ */
+enum class Mat { OPAQUE, CLEAR, SMOKED }
+
+/**
  * Cassette shells drawn from the tapes in Mechack's photos, named generically with no makers'
- * marks. [clear] is how much of the tape inside shows through the plastic.
+ * marks. [clear] is how much light the plastic lets through (0 for opaque).
  */
 class Shell(
     val id: String,
@@ -232,6 +240,7 @@ class Shell(
     val accent: Int,
     val print: Int,
     val extra: IntArray = IntArray(0),
+    val mat: Mat = if (clear > 0f) Mat.SMOKED else Mat.OPAQUE,
 )
 
 object Shells {
@@ -239,14 +248,16 @@ object Shells {
     private fun c(v: Long) = v.toInt()
     val ALL = listOf(
         Shell("ferric", c(0xFF161616), 0f, "wide", c(0xFFECE8DF), "top", c(0xFFEFECE4), c(0xFFD0242C), c(0xFFEFECE4)),
-        Shell("clear", c(0xFFC9CDD1), 0.78f, "none", c(0xFFE9E9E6), "strip", c(0xFFF4F2EC), c(0xFFA3242A), c(0xFF3A3F45)),
-        Shell("stripe", c(0xFF262A35), 0.62f, "small", c(0xFFA7ABB2), "band", c(0xFFE7E7EA), c(0xFFE3262F), c(0xFFE7E7EA),
+        // clear: water-white, a faint cool cast (TDK D, Memorex dBS in the photos)
+        Shell("clear", c(0xFFDCE4EA), 0.93f, "none", c(0xFFE9E9E6), "strip", c(0xFFF4F2EC), c(0xFFA3242A), c(0xFFE9ECEE), mat = Mat.CLEAR),
+        // smoked: from a light grey smoke (oval) through blue-grey and violet to near-black (Sony HF)
+        Shell("stripe", c(0xFF1E2433), 0.36f, "small", c(0xFFA7ABB2), "band", c(0xFFE7E7EA), c(0xFFE3262F), c(0xFFE7E7EA),
             intArrayOf(c(0xFFF5B700), c(0xFFF26A1B), c(0xFFE3262F))),
-        Shell("oval", c(0xFF3A3F4A), 0.6f, "oval", c(0xFFEEEEEC), "strip", c(0xFFF1F0EC), c(0xFF1F8A70), c(0xFFE9ECEF)),
+        Shell("oval", c(0xFF3A3F4A), 0.46f, "oval", c(0xFFEEEEEC), "strip", c(0xFFF1F0EC), c(0xFF1F8A70), c(0xFFE9ECEF)),
         Shell("silver", c(0xFF151515), 0f, "small", c(0xFFD8D8D8), "full", c(0xFFC9CDD2), c(0xFFD4202A), c(0xFFFFFFFF), intArrayOf(c(0xFF6FA8DC))),
-        Shell("yellow", c(0xFFD6D8D6), 0.82f, "none", c(0xFFF2C919), "strip", c(0xFFF7E04A), c(0xFF1A8A5A), c(0xFF1F2A24), intArrayOf(c(0xFFB0177F))),
-        Shell("index", c(0xFF4C4A66), 0.58f, "small", c(0xFFE3E3E3), "index", c(0xFFF6F6F2), c(0xFF2A7FD4), c(0xFF151515)),
-        Shell("darkI", c(0xFF1D2027), 0.55f, "wide", c(0xFFD9D9D9), "strip", c(0xFFF2F0EA), c(0xFF8E1F2C), c(0xFF8E1F2C), intArrayOf(c(0xFFB59B5E))),
+        Shell("yellow", c(0xFFE4E6DE), 0.92f, "none", c(0xFFF2C919), "strip", c(0xFFF7E04A), c(0xFF1A8A5A), c(0xFF1F2A24), intArrayOf(c(0xFFB0177F)), mat = Mat.CLEAR),
+        Shell("index", c(0xFF3F3466), 0.38f, "small", c(0xFFE3E3E3), "index", c(0xFFF6F6F2), c(0xFF2A7FD4), c(0xFF151515)),
+        Shell("darkI", c(0xFF14161B), 0.24f, "wide", c(0xFFD9D9D9), "strip", c(0xFFF2F0EA), c(0xFF8E1F2C), c(0xFF8E1F2C), intArrayOf(c(0xFFB59B5E))),
         Shell("chrome", c(0xFF1C1B19), 0f, "small", c(0xFFCFCFCF), "tag", c(0xFFF5F3EE), c(0xFFD9C49A), c(0xFFD9C49A)),
     )
 }

@@ -408,6 +408,11 @@ class Painter(ctx: Context) {
         }
     }
 
+    /** A see-through shell's face: the whole outline but for the two hub openings. */
+    private val shellFace = Path(outline).apply {
+        op(Path().apply { addCircle(-RDX, RY, 7.2f, Path.Direction.CW); addCircle(RDX, RY, 7.2f, Path.Direction.CW) }, Path.Op.DIFFERENCE)
+    }
+
     private fun body(sh: Shell): Path = bodyCache.getOrPut(sh.win + sh.clear) {
         Path(outline).apply { op(see(sh), Path.Op.DIFFERENCE) }
     }
@@ -440,16 +445,19 @@ class Painter(ctx: Context) {
         val aL = if (live) Deck.angL else 0f
         val aR = if (live) Deck.angR else 0f
 
-        // 1 shadow and back
-        fill(if (sh.clear > 0f) 0x40000000 else sh.body)
-        p.setShadowLayer(if (shadow > 0) shadow else 6f, if (shadow > 0) 1.2f else 0f, if (shadow > 0) 2.2f else 2.2f, 0x73000000)
+        // 1 shadow and back. Opaque plastic casts a full shadow; see-through plastic lets most light
+        // past, so its shadow is weaker and what it lies on stays visible under it
+        val thru = sh.mat != Mat.OPAQUE
+        fill(when (sh.mat) { Mat.OPAQUE -> sh.body; Mat.CLEAR -> 0x0D000000; Mat.SMOKED -> 0x1A000000 })
+        p.setShadowLayer(if (shadow > 0) shadow else 6f, if (shadow > 0) 1.2f else 0f, if (shadow > 0) 2.2f else 2.2f,
+            when (sh.mat) { Mat.OPAQUE -> 0x73000000; Mat.CLEAR -> 0x40000000; Mat.SMOKED -> 0x59000000 })
         c.drawPath(outline, p); p.clearShadowLayer()
 
-        // 2 what shows through: packs and the tape path
+        // 2 what shows through: packs and the tape path. Only an opaque shell has a dark inside behind
+        // its window; clear and smoked shells have nothing behind but the floor or shelf they lie on
         val seeP = see(sh)
         c.save(); c.clipPath(seeP)
-        fill(if (sh.clear > 0f) 0xFF1A1C1F.toInt() else 0xFF0B0C0E.toInt())
-        c.drawRect(-CW / 2, -CH / 2, CW / 2, CH / 2, p)
+        if (!thru) { fill(0xFF0B0C0E.toInt()); c.drawRect(-CW / 2, -CH / 2, CW / 2, CH / 2, p) }
         fill(0xFF3A281E.toInt())
         path.reset()
         // as on the real thing: each pack's tape runs to the guide roller in its corner, round it, and along the open edge
@@ -472,24 +480,68 @@ class Painter(ctx: Context) {
         }
         c.restore()
 
-        // 3 the body over it
-        if (sh.clear > 0f) {
-            fill(sh.body.a(1 - sh.clear)); c.drawPath(outline, p)
-            s.strokeWidth = 0.35f; s.color = 0x2EFFFFFF
-            r.set(-CW / 2 + 3, -CH / 2 + 3, CW / 2 - 3, CH / 2 - 3); c.drawRoundRect(r, 2f, 2f, s)
-        } else {
-            fill(sh.body); c.drawPath(body(sh), p)
-            fill(0x0FFFFFFF)
-            var yy = -CH / 2 + 40
-            while (yy < CH / 2) { c.drawRect(-CW / 2 + 16, yy, CW / 2 - 16, yy + 0.35f, p); yy += 1.2f }
+        // hubs, turning. Inside a see-through shell they sit behind its face, so they are drawn first and
+        // seen through the tint; only the hub openings show them bare
+        fun hubs() {
+            for ((px, ang) in listOf(-RDX to aL, RDX to aR)) {
+                c.save(); c.translate(px, RY); c.rotate((ang * 180 / PI).toFloat())
+                fill(sh.hub); c.drawCircle(0f, 0f, HUB, p)
+                s.strokeWidth = 1.2f; s.color = 0x2E000000; c.drawCircle(0f, 0f, HUB - 0.6f, s)
+                s.strokeWidth = 0.6f; s.color = 0x38000000
+                for (i in 0 until 12) {
+                    val a = i * PI / 6
+                    c.drawLine((cos(a) * 6.5).toFloat(), (sin(a) * 6.5).toFloat(), (cos(a) * (HUB - 1.6)).toFloat(), (sin(a) * (HUB - 1.6)).toFloat(), s)
+                }
+                fill(0xFF0C0D0F.toInt()); c.drawCircle(0f, 0f, 4.6f, p)
+                fill(sh.hub)
+                for (i in 0 until 6) { c.save(); c.rotate(i * 60f); c.drawRect(3.1f, -0.75f, 4.8f, 0.75f, p); c.restore() }
+                if (spindle) {
+                    p.shader = RadialGradient(-1f, -1f, 3.4f, intArrayOf(0xFFF4F6F8.toInt(), 0xFF8A9097.toInt()), null, Shader.TileMode.CLAMP)
+                    c.drawCircle(0f, 0f, 2.5f, p)
+                    for (q in 0 until 3) { c.save(); c.rotate(q * 120f + 28f); c.drawRect(2.1f, -0.55f, 3.7f, 0.55f, p); c.restore() }
+                    p.shader = null
+                }
+                c.restore()
+            }
         }
-        // glazing: one soft highlight
+        if (thru) hubs()
+
+        // 3 the body over it
+        when (sh.mat) {
+            Mat.OPAQUE -> {
+                fill(sh.body); c.drawPath(body(sh), p)
+                fill(0x0FFFFFFF)
+                var yy = -CH / 2 + 40
+                while (yy < CH / 2) { c.drawRect(-CW / 2 + 16, yy, CW / 2 - 16, yy + 0.35f, p); yy += 1.2f }
+            }
+            Mat.CLEAR -> {
+                // barely a cast; the plastic is read by its moulding and its edges catching the light
+                fill(sh.body.a(1 - sh.clear)); c.drawPath(shellFace, p)
+                moulding(c, 1f)
+            }
+            Mat.SMOKED -> {
+                // a coloured filter over everything inside, hubs included; its moulding shows only faintly
+                fill(sh.body.a(1 - sh.clear)); c.drawPath(shellFace, p)
+                moulding(c, 0.45f)
+            }
+        }
+        // glazing: a soft highlight, and on see-through plastic a crisp streak of reflection, strongest on
+        // smoke, where the dark tint makes the plastic act as a mirror
         c.save(); c.clipPath(seeP)
         val (lx, ly) = if (turn == 90f) Light.y to -Light.x else Light.x to Light.y
-        p.shader = LinearGradient(-30f + 22f * lx, -12f + 12f * ly, 10f + 22f * lx, 10f + 12f * ly, intArrayOf(0x29FFFFFF, 0x0AFFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+        val soft = when (sh.mat) { Mat.OPAQUE -> 0x29; Mat.CLEAR -> 0x1F; Mat.SMOKED -> 0x33 }
+        p.shader = LinearGradient(-30f + 22f * lx, -12f + 12f * ly, 10f + 22f * lx, 10f + 12f * ly, intArrayOf(Color.WHITE.a(soft / 255f), Color.WHITE.a(soft / 640f), 0x00FFFFFF), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(-CW / 2, -CH / 2, CW / 2, CH / 2, p); p.shader = null
+        if (thru) {
+            val k = if (sh.mat == Mat.SMOKED) 0.42f else 0.30f
+            val ox = 14f * lx; val oy = 8f * ly
+            p.shader = LinearGradient(-26f + ox, -30f + oy, -6f + ox, 30f + oy,
+                intArrayOf(0x00FFFFFF, 0x00FFFFFF, Color.WHITE.a(k), 0x00FFFFFF, Color.WHITE.a(k * 0.35f), 0x00FFFFFF, 0x00FFFFFF),
+                floatArrayOf(0f, 0.40f, 0.46f, 0.52f, 0.57f, 0.60f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(-CW / 2, -CH / 2, CW / 2, CH / 2, p); p.shader = null
+        }
         c.restore()
-        if (sh.clear == 0f) {
+        if (sh.mat == Mat.OPAQUE) {
             s.strokeWidth = 0.5f; s.color = 0x1FFFFFFF
             when (sh.win) {
                 "wide" -> { r.set(-28f, -9f, 28f, 8f); c.drawRoundRect(r, 2.5f, 2.5f, s) }
@@ -498,27 +550,8 @@ class Painter(ctx: Context) {
             }
         }
 
-        // 4 hubs, turning
-        for ((px, ang) in listOf(-RDX to aL, RDX to aR)) {
-            c.save(); c.translate(px, RY); c.rotate((ang * 180 / PI).toFloat())
-            fill(sh.hub); c.drawCircle(0f, 0f, HUB, p)
-            s.strokeWidth = 1.2f; s.color = 0x2E000000; c.drawCircle(0f, 0f, HUB - 0.6f, s)
-            s.strokeWidth = 0.6f; s.color = 0x38000000
-            for (i in 0 until 12) {
-                val a = i * PI / 6
-                c.drawLine((cos(a) * 6.5).toFloat(), (sin(a) * 6.5).toFloat(), (cos(a) * (HUB - 1.6)).toFloat(), (sin(a) * (HUB - 1.6)).toFloat(), s)
-            }
-            fill(0xFF0C0D0F.toInt()); c.drawCircle(0f, 0f, 4.6f, p)
-            fill(sh.hub)
-            for (i in 0 until 6) { c.save(); c.rotate(i * 60f); c.drawRect(3.1f, -0.75f, 4.8f, 0.75f, p); c.restore() }
-            if (spindle) {
-                p.shader = RadialGradient(-1f, -1f, 3.4f, intArrayOf(0xFFF4F6F8.toInt(), 0xFF8A9097.toInt()), null, Shader.TileMode.CLAMP)
-                c.drawCircle(0f, 0f, 2.5f, p)
-                for (q in 0 until 3) { c.save(); c.rotate(q * 120f + 28f); c.drawRect(2.1f, -0.55f, 3.7f, 0.55f, p); c.restore() }
-                p.shader = null
-            }
-            c.restore()
-        }
+        // 4 hubs on an opaque shell, in its holes
+        if (!thru) hubs()
 
         // 5 label and printing
         label(c, tape, detail, facing)
@@ -536,6 +569,38 @@ class Painter(ctx: Context) {
         fill(0xFF0A0A0A.toInt()); c.drawCircle(-13.6f, 29.3f, 1.15f, p); c.drawCircle(13.6f, 29.3f, 1.15f, p)
         if (live) transport(c, sh)
         s.strokeWidth = 0.5f; s.color = 0x24FFFFFF; c.drawPath(outline, s)
+    }
+
+    /**
+     * The moulding a see-through shell shows: the wall's thickness round the edge (a bright inner edge
+     * where light runs along it, a dark line where it bends away), the rings of the hub openings, the
+     * screw bosses, the window's moulded frame and the posts the guide rollers stand on. [k] scales it:
+     * full on clear plastic, faint through smoke.
+     */
+    private fun moulding(c: Canvas, k: Float) {
+        s.strokeWidth = 0.55f; s.color = Color.WHITE.a(0.42f * k)
+        r.set(-CW / 2 + 0.5f, -CH / 2 + 0.5f, CW / 2 - 0.5f, CH / 2 - 0.5f); c.drawRoundRect(r, 2.9f, 2.9f, s)
+        s.strokeWidth = 0.35f; s.color = Color.BLACK.a(0.30f * k)
+        r.set(-CW / 2 + 1.5f, -CH / 2 + 1.5f, CW / 2 - 1.5f, CH / 2 - 1.5f); c.drawRoundRect(r, 2.2f, 2.2f, s)
+        s.strokeWidth = 0.3f; s.color = Color.WHITE.a(0.22f * k)
+        r.set(-CW / 2 + 2.1f, -CH / 2 + 2.1f, CW / 2 - 2.1f, CH / 2 - 2.1f); c.drawRoundRect(r, 1.8f, 1.8f, s)
+        for (px in floatArrayOf(-RDX, RDX)) {
+            s.strokeWidth = 0.45f; s.color = Color.WHITE.a(0.30f * k); c.drawCircle(px, RY, 12.2f, s)
+            s.strokeWidth = 0.3f; s.color = Color.BLACK.a(0.25f * k); c.drawCircle(px, RY, 12.9f, s)
+        }
+        for ((sx, sy) in listOf(-46f to -27.5f, 46f to -27.5f, -46f to 27.5f, 46f to 27.5f, 0f to 27f)) {
+            fill(Color.WHITE.a(0.07f * k)); c.drawCircle(sx, sy, 3.0f, p)
+            s.strokeWidth = 0.35f; s.color = Color.WHITE.a(0.30f * k); c.drawCircle(sx, sy, 3.0f, s)
+        }
+        // the window's frame, moulded in the gap between the hubs
+        s.strokeWidth = 0.4f; s.color = Color.WHITE.a(0.20f * k)
+        r.set(-9.6f, -7.5f, 9.6f, 4.5f); c.drawRoundRect(r, 2f, 2f, s)
+        s.strokeWidth = 0.3f; s.color = Color.BLACK.a(0.18f * k)
+        r.set(-9.0f, -6.9f, 9.0f, 3.9f); c.drawRoundRect(r, 1.6f, 1.6f, s)
+        for (gx in floatArrayOf(-38f, 38f)) {
+            fill(Color.WHITE.a(0.10f * k)); c.drawCircle(gx, 26.9f, 2.4f, p)
+            s.strokeWidth = 0.3f; s.color = Color.WHITE.a(0.28f * k); c.drawCircle(gx, 26.9f, 2.4f, s)
+        }
     }
 
     /** A tape lifted off the shelf in the hand: its place shows its open case. */
@@ -572,7 +637,7 @@ class Painter(ctx: Context) {
                 print(c, sideS, -36.5f, -20.6f, 6f, sh.accent, true, Paint.Align.CENTER)
                 handwrite(c, title, -31f, -20.8f, 7f, 68f, INK)
                 when (sh.id) {
-                    "clear" -> { small("NORMAL POSITION · 120µs EQ", -36f, 13.5f, 0xFF4A4F55.toInt()); print(c, "C${tape.length}", 40f, 21f, 8f, sh.accent, true, Paint.Align.RIGHT) }
+                    "clear" -> { small("NORMAL POSITION · 120µs EQ", -36f, 13.5f, 0xFFE4E7EA.toInt()); print(c, "C${tape.length}", 40f, 21f, 8f, sh.accent, true, Paint.Align.RIGHT) }
                     "oval" -> {
                         fill(sh.accent); c.drawCircle(-40f, -2f, 3.6f, p)
                         print(c, sideS, -40f, -0.2f, 5f, Color.WHITE, true, Paint.Align.CENTER)
