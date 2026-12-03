@@ -38,6 +38,8 @@ class PlaybackService : Service() {
         super.onCreate()
         Crash.install(this)
         Deck.init(this)
+        // learns how fast playing drains the phone, folded or not
+        Power.start(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Playing tape", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
         )

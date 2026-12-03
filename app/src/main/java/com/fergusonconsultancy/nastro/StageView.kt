@@ -106,8 +106,9 @@ class StageView(ctx: Context) : View(ctx) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow(); Deck.listen(changed); Prefs.listen(changed); Light.start(context, changed)
         Senses.start(context, { checkTabletop() }, { invalidate() })
+        Power.start(context); Power.listen(changed)
     }
-    override fun onDetachedFromWindow() { Senses.stop(); Light.stop(); Deck.unlisten(changed); Prefs.unlisten(changed); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { Senses.stop(); Light.stop(); Deck.unlisten(changed); Prefs.unlisten(changed); Power.unlisten(changed); super.onDetachedFromWindow() }
 
     // ---- the tabletop deck (24 Nov 2026) --------------------------------------------------------
     // Mechack chose it from the ideas for adaptive controls. Open, on its side, and stood half open on
@@ -156,7 +157,24 @@ class StageView(ctx: Context) : View(ctx) {
         endNow += ((if (ending) (1 - left / 20.0).toFloat().coerceIn(0.35f, 1f) else 0f) - endNow) * (1 - exp(-dt / 0.4f))
         live.holdSink = holdNow; live.invite = inviteNow; live.sideEnd = endNow
     }
-    private val keysSettling get() = abs((if (Deck.hold) 1f else 0f) - holdNow) > 0.004f || inviteNow > 0.01f || endNow > 0.01f || live.dark > 0.01f
+    private val keysSettling get() = abs((if (Deck.hold) 1f else 0f) - holdNow) > 0.004f || inviteNow > 0.01f || endNow > 0.01f || live.dark > 0.01f || holdSettling ||
+        // the cover door's charge beads breathe while charging, or nearly flat
+        (!open && (Power.charging || Power.level in 0f..0.1f))
+
+    // ---- Hold, a slide (3 Dec 2026) -----------------------------------------------------------------
+    // Mechack: Hold was tapped, but a real one slides. The knob follows the finger along its slot with a
+    // tick at the detent; let go past half way and it latches on, short of it and it springs back. A tap
+    // only nudges the knob a little way and back, to show it slides.
+    private var holdPos = 0f
+    private var holdDrag: FloatArray? = null          // x where the finger came down, the knob's place then, how far it has moved
+    private var holdNudgeAt = 0L
+    private fun holdState(dt: Float, now: Long) {
+        if (holdDrag == null) holdPos += ((if (Deck.hold) 1f else 0f) - holdPos) * (1 - exp(-dt / 0.06f))
+        val n = ((now - holdNudgeAt) / 380f).coerceIn(0f, 1f)
+        val nudge = if (n < 1f) sin(n * PI).toFloat() * 0.22f * (if (Deck.hold) -1f else 1f) else 0f
+        live.holdPos = holdPos + nudge
+    }
+    private val holdSettling get() = holdDrag != null || abs((if (Deck.hold) 1f else 0f) - holdPos) > 0.003f || SystemClock.uptimeMillis() - holdNudgeAt < 400
 
     /** The screen's own corner radius, so the body's edge follows the glass. */
     private fun screenRadius(): Float {
@@ -230,6 +248,30 @@ class StageView(ctx: Context) : View(ctx) {
         }
     }
 
+    /**
+     * This screen's real pixels per millimetre (3 Dec 2026), or 0 where the phone doesn't report it
+     * believably. The two screens differ in density, so a size carried between them in millimetres is
+     * the same physical size on both; a share of the screen's height only roughly is.
+     */
+    private fun realK(): Float {
+        val m = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION") display?.getRealMetrics(m)
+        val d = (m.xdpi + m.ydpi) / 2f
+        if (d <= 0f || m.densityDpi <= 0) return 0f
+        // a few phones report a placeholder here: trust it only near the screen's own density
+        if (abs(d / m.densityDpi - 1f) > 0.35f) return 0f
+        return d / 25.4f
+    }
+
+    /** The cover's tape size for this screen, in pixels per millimetre (0 before the cover is seen). */
+    private fun coverSize(Hf: Float): Float {
+        val rk = realK()
+        val cf = Prefs.tapeF("coverF")
+        val ck = if (rk > 0f && cf > 0f) cf * rk else Prefs.tapeF("coverK") * Hf
+        // never bigger than a real cassette
+        return if (rk > 0f) (if (ck > 0f) min(ck, rk) else rk) else ck
+    }
+
     /** True when this window is on the inner (main) screen and has most of it, not a split share. */
     private fun onMainScreen(w: Int, h: Int): Boolean {
         val m = android.util.DisplayMetrics()
@@ -294,8 +336,8 @@ class StageView(ctx: Context) : View(ctx) {
             val half = Hf / 2f
             val g = dp(10f)
             val bleed = RectF(0f, 0f, Wf, half)
-            // the cover's tape size, carried over (as a share of the screen's height)
-            val ck = Prefs.tapeF("coverK") * Hf
+            // the cover's tape size, carried over in real millimetres
+            val ck = coverSize(Hf)
             deck = PlayerGeom.bay(L + g, T + g, W - g * 2, half - T - g * 2, bleed, ck)
             face = PlayerGeom.face(L + g, T + g, W - g * 2, half - T - g * 2, bleed, deck?.k ?: 0f)
             shelfBg.set(0f, half, Wf, Hf)
@@ -316,11 +358,14 @@ class StageView(ctx: Context) : View(ctx) {
             // 28 Nov 2026, Mechack: the cover's tape is the reference. Open, the tape takes the cover's size
             // and sits as far down the screen as it does there, both read as shares of the screen's height;
             // and the most this half has room for is kept, so the cover never outgrows it
-            val ck = Prefs.tapeF("coverK") * Hf
+            val ck = coverSize(Hf)
             val cy = Prefs.tapeF("coverCy") * Hf
-            deck = PlayerGeom.bay(half, T + g, bw, H - g * 2, bleed, ck, if (ck > 0f && cy > 0f) cy else -1f)
+            deck = PlayerGeom.bay(half, T + g, bw, H - g * 2, bleed, ck, if (Prefs.tapeF("coverK") > 0f && cy > 0f) cy else -1f)
             face = PlayerGeom.face(half + g, T + g, bw, H - g * 2, bleed, deck?.k ?: 0f)
-            deck?.let { Prefs.setTapeF("mainMax", it.kMax / Hf) }
+            deck?.let {
+                Prefs.setTapeF("mainMax", it.kMax / Hf)
+                val rk = realK(); if (rk > 0f) Prefs.setTapeF("mainMaxF", it.kMax / rk)
+            }
             shelfBg.set(0f, 0f, half, Hf)
             shelfArea.set(L + dp(12f), T + dp(6f), half - dp(12f), T + H - dp(6f))
         } else {
@@ -328,10 +373,18 @@ class StageView(ctx: Context) : View(ctx) {
             val off = v * Wf * 1.04f
             val g = dp(8f)
             val bleed = RectF(off, 0f, Wf + off, Hf)
-            // the cover's tape as big as its lid holds, but never bigger than the open compartment can match
-            val cap = Prefs.tapeF("mainMax") * Hf
+            // the cover's tape as big as its lid holds, but never bigger than the open compartment can
+            // match, nor than a real cassette (3 Dec 2026: sizes carried in real millimetres where the
+            // phone reports its screens' density, as a share of the screen's height where it doesn't)
+            val rk = realK()
+            val mf = Prefs.tapeF("mainMaxF")
+            var cap = if (rk > 0f && mf > 0f) mf * rk else Prefs.tapeF("mainMax") * Hf
+            if (rk > 0f) cap = if (cap > 0f) min(cap, rk) else rk
             deck = PlayerGeom.face(L + g + off, T + g, W - g * 2, H - g * 2, bleed, cap)
-            if (H > W) deck?.let { Prefs.setTapeF("coverK", it.k / Hf); Prefs.setTapeF("coverCy", it.ty / Hf) }
+            if (H > W) deck?.let {
+                Prefs.setTapeF("coverK", it.k / Hf); Prefs.setTapeF("coverCy", it.ty / Hf)
+                if (rk > 0f) Prefs.setTapeF("coverF", it.k / rk)
+            }
             val so = (1 - v) * Wf * 1.04f
             shelfBg.set(-so, 0f, Wf - so, Hf)
             shelfArea.set(L + dp(10f) - so, T + dp(6f), L + W - dp(10f) - so, T + H - dp(6f))
@@ -464,7 +517,7 @@ class StageView(ctx: Context) : View(ctx) {
         if (glyphDone || orderNow != orderTarget) orderNow += (orderTarget - orderNow) * (1 - exp(-dt / 0.12f))
         if (abs(orderTarget - orderNow) < 0.003f) orderNow = orderTarget
         live.glyph = glyphNow; live.order = orderNow
-        keyState(dt); roomLight(dt)
+        keyState(dt); roomLight(dt); holdState(dt, now)
         // the J-card: up briskly, away a touch slower; folding or opening puts it away
         if (open || view > 0.5f) cardShown = false
         val cardTarget = if (cardShown) 1f else 0f
@@ -781,11 +834,14 @@ class StageView(ctx: Context) : View(ctx) {
                         pressed = K.key; pressedAt = SystemClock.uptimeMillis(); pressKey(K.key); invalidate(); return true
                     }
                 }
-                for (T in C.legends) if (x > T.x - dp(6f) && x < T.x + T.w && y > T.y - T.h && y < T.y + T.h * 0.4f) {
-                    if (!Deck.hold) Sfx.play(Sfx.S.STOP, 0.35f)
+                // touch keys: a light tap, a tick under the finger
+                for (T in C.legends) if (painter.legendPad(C, T).near(x, y, dp(5f))) {
+                    if (!Deck.hold) { Sfx.play(Sfx.S.STOP, 0.25f); haptic(HapticFeedbackConstants.VIRTUAL_KEY) }
                     Deck.toggle(T.id); proximity[T.id] = 1f; invalidate(); return true
                 }
-                C.hold?.let { if (it.near(x, y, dp(10f))) { Sfx.play(Sfx.S.WIND_KEY, 0.5f); Deck.toggle("hold"); invalidate(); return true } }
+                C.hold?.let { if (it.near(x, y, dp(10f))) {
+                    holdDrag = floatArrayOf(x, holdPos, 0f); parent?.requestDisallowInterceptTouchEvent(true); return true
+                } }
                 (if (panelUp) C.battery else G.battery)?.let { if (it.near(x, y, dp(4f))) {
                     if (open && !panelUp) {
                         // the AA springs up out of its bay on its coil; the settings are under it
@@ -847,6 +903,12 @@ class StageView(ctx: Context) : View(ctx) {
                     removeCallbacks(pickUp); startCarry(ds, x, y); carryMoved = x - downX; return true
                 }
                 wheelFrom?.let { (y0, v0) -> setVolume((v0 + (y0 - y) / dp(220f)).coerceIn(0f, 1f)); invalidate(); return true }
+                holdDrag?.let { d ->
+                    val travel = max(1f, (C.hold?.width() ?: 1f) * 0.48f)
+                    val np = (d[1] + (x - d[0]) / travel).coerceIn(0f, 1f)
+                    if ((holdPos < 0.5f) != (np < 0.5f)) haptic(HapticFeedbackConstants.CLOCK_TICK)
+                    holdPos = np; d[2] = max(d[2], abs(x - d[0])); invalidate(); return true
+                }
                 if (cardShown) return true
                 if (hypot(x - winX, y - winY) > dp(8f)) {
                     removeCallbacks(showCard)
@@ -879,6 +941,14 @@ class StageView(ctx: Context) : View(ctx) {
                 downSlot = null
                 if (indexing) { indexing = false; railTouchedAt = SystemClock.uptimeMillis(); invalidate(); return true }
                 if (wheelFrom != null) { wheelFrom = null; invalidate(); return true }
+                holdDrag?.let { d ->
+                    holdDrag = null
+                    val want = holdPos > 0.5f
+                    if (want != Deck.hold) {
+                        Sfx.play(Sfx.S.WIND_KEY, 0.5f); haptic(HapticFeedbackConstants.CONTEXT_CLICK); Deck.toggle("hold")
+                    } else if (d[2] < dp(6f)) holdNudgeAt = SystemClock.uptimeMillis()
+                    invalidate(); return true
+                }
                 if (wind != null) { wind = null; Deck.dragging = false; if (wasPlaying) Deck.press(Deck.Key.PLAY) }
                 swipeFrom?.let { (x0, y0) ->
                     val dx = x - x0; val dy = y - y0

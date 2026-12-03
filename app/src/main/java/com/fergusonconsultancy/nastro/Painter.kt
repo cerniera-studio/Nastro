@@ -200,15 +200,20 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             lcd = RectF()
             val ld = RectF(x + 0.045f * w, this.y + 0.03f * w, x + 0.955f * w, this.y + 0.03f * w + lidH)
             lid = ld
-            // the window keeps clear of AUTO REVERSE above it and the wordmark below
-            val topBand = ld.height() * 0.06f + 0.03f * w
-            val botBand = ld.height() * 0.075f + 0.115f * w
+            // 3 Dec 2026, Mechack: the tape could be longer, with room to spare below the window (the
+            // wordmark's band) and the cassette "20 to 25% smaller" than a real one. The window now runs the
+            // shell's whole length, nearly the lid's; AUTO REVERSE and the wordmark move into the column
+            // beside it, reading up the face as the print on the tape's own edge does.
+            val topBand = ld.height() * 0.035f
+            val botBand = ld.height() * 0.035f
             val roomH = ld.height() - topBand - botBand
-            // 28 Nov 2026, Mechack: the cover's tape as big as physically possible, the whole shell held
-            // inside the lid; it is the reference the open compartment follows. [mm], when given, is the
-            // most the open compartment can match, so the two stay one size.
-            k = min(ld.width() * 0.96f / CH, ld.height() * 0.98f / CW).let { if (mm > 0f) min(it, mm) else it }
-            val across = WIN_ACROSS; val along = min(WIN_ALONG, roomH / k)
+            // 28 Nov 2026, Mechack: the cover's tape as big as physically possible; it is the reference the
+            // open compartment follows. Only the window shows the shell, so it is the shell's length the lid
+            // limits, not its width: its sides pass behind the lid either side of the window. The window
+            // keeps clear of the lamp bar on the hinge edge. [mm], when given, is the most the open
+            // compartment can match (and never more than real size), so the two stay one size.
+            k = min(roomH / (CW + 1f), 0.334f * w / (WIN_ACROSS / 2)).let { if (mm > 0f) min(it, mm) else it }
+            val across = WIN_ACROSS; val along = min(CW - 1.5f, roomH / k)
             val lcx = ld.centerX(); val lcy = ld.top + topBand + roomH / 2
             val ln = RectF(lcx - across / 2 * k, lcy - along / 2 * k, lcx + across / 2 * k, lcy + along / 2 * k)
             lens = ln
@@ -895,6 +900,8 @@ class Painter(ctx: Context) {
         var dark: Float = 0f, var bright: Float = 0f,
         /** The J-card over the window while it is held (27 Nov 2026): 0 away, 1 over the glass. */
         var jcard: Float = 0f,
+        /** Hold's slide, where the finger has it (3 Dec 2026): 0 off, 1 on. */
+        var holdPos: Float = 0f,
     )
 
     /**
@@ -1420,9 +1427,25 @@ class Painter(ctx: Context) {
         G.bar?.let { fanale(c, G, it, detail, live) }
 
         val fs = max(dp(9f), G.u * 0.034f)
-        engrave(c, "AUTO REVERSE", Ld.right - Ld.width() * 0.07f, Ld.top + Ld.height() * (if (G.wide) 0.075f else 0.06f), fs, F, Paint.Align.RIGHT, 0.2f)
-        // the wordmark, deep-cut
-        engrave(c, "NASTRO", Ld.centerX(), Ld.bottom - Ld.height() * 0.075f, min(G.u * 0.11f, dp(44f)), F, Paint.Align.CENTER, 0.42f)
+        val Ln = G.lens
+        if (G.wide || Ln == null) {
+            engrave(c, "AUTO REVERSE", Ld.right - Ld.width() * 0.07f, Ld.top + Ld.height() * 0.075f, fs, F, Paint.Align.RIGHT, 0.2f)
+            // the wordmark, deep-cut
+            engrave(c, "NASTRO", Ld.centerX(), Ld.bottom - Ld.height() * 0.075f, min(G.u * 0.11f, dp(44f)), F, Paint.Align.CENTER, 0.42f)
+        } else {
+            // 3 Dec 2026: upright, the window takes the lid's length, so the print stands in the column
+            // beside it and reads up the face: AUTO REVERSE from the top, the wordmark from the foot
+            val colL = Ln.right; val colR = Ld.right
+            val cx = (colL + colR) / 2
+            val colW = colR - colL
+            val fa = min(fs, colW * 0.3f)
+            val fw = min(min(G.u * 0.11f, dp(44f)), colW * 0.42f)
+            val m = Ld.height() * 0.035f
+            c.save(); c.translate(cx + fa * 0.36f, Ld.top + m); c.rotate(-90f)
+            engrave(c, "AUTO REVERSE", 0f, 0f, fa, F, Paint.Align.RIGHT, 0.2f); c.restore()
+            c.save(); c.translate(cx + fw * 0.36f, Ld.bottom - m); c.rotate(-90f)
+            engrave(c, "NASTRO", 0f, 0f, fw, F, Paint.Align.LEFT, 0.42f); c.restore()
+        }
         // 28 Nov 2026: the pill is too narrow to read a card in, so the J-card slides up over the lid
         Deck.tape?.let { tape -> if (live.jcard > 0.001f) {
             c.save(); path.reset(); path.addRoundRect(Ld, lr, lr, Path.Direction.CW); c.clipPath(path)
@@ -1643,44 +1666,116 @@ class Painter(ctx: Context) {
         c.restore()
     }
 
+    /** The AA's e-paper panel, in the cell's millimetres: charge, and play time left or charging. */
+    private fun epaper(c: Canvas) {
+        val lv = Power.level
+        val e0 = 0f; val e1 = 21.5f; val et = -5.2f; val eb = 5.2f
+        fill(0xFF2A2C2B.toInt()); r.set(e0 - 0.5f, et - 0.5f, e1 + 0.5f, eb + 0.5f); c.drawRoundRect(r, 0.9f, 0.9f, p)
+        p.shader = LinearGradient(0f, et, 0f, eb, 0xFFE4E5DD.toInt(), 0xFFCDD0C6.toInt(), Shader.TileMode.CLAMP)
+        r.set(e0, et, e1, eb); c.drawRoundRect(r, 0.6f, 0.6f, p); p.shader = null
+        val ink = 0xFF25272A.toInt()
+        // the icon: its case, its nub, five segments
+        s.strokeWidth = 0.35f; s.color = ink; r.set(1.2f, -4.1f, 11.2f, -0.9f); c.drawRoundRect(r, 0.4f, 0.4f, s)
+        fill(ink); c.drawRect(11.3f, -3.1f, 11.9f, -1.9f, p)
+        val segs = if (lv < 0f) 0 else kotlin.math.ceil(lv * 5f - 0.05f).toInt().coerceIn(if (lv > 0.02f) 1 else 0, 5)
+        for (i in 0 until 5) {
+            fill(if (i < segs) ink else ink.a(0.1f))
+            r.set(1.75f + i * 1.88f, -3.55f, 1.75f + i * 1.88f + 1.5f, -1.45f); c.drawRect(r, p)
+        }
+        print(c, if (lv < 0f) "--%" else "${kotlin.math.round(lv * 100f).toInt()}%", e1 - 1f, -1.2f, 3f, ink, true, Paint.Align.RIGHT, 0.1f)
+        val line = when { lv < 0f -> ""; Power.charging -> "CHARGING"; else -> Power.playText() ?: "" }
+        print(c, line, 1.2f, 3.6f, 2.1f, ink, false, Paint.Align.LEFT, 0.08f)
+    }
+
+    /** A touch key's glass (3 Dec 2026): round-ended, round its light bar and legend. Touches use it too. */
+    fun legendPad(G: PlayerGeom, T: Legend): RectF {
+        val fs = max(dp(9f), G.u * 0.032f)
+        t.typeface = printS; t.textSize = fs; t.letterSpacing = 0.2f
+        val tw = t.measureText(T.text); t.letterSpacing = 0f
+        val h = fs * 1.75f
+        val cy = T.y - fs * 0.36f
+        return RectF(T.x - fs * 0.25f, cy - h / 2, T.x + fs * 1.1f + tw + fs * 0.45f, cy + h / 2)
+    }
+
     private fun strip(c: Canvas, G: PlayerGeom, F: Finish, detail: Float, live: Live) {
         val Hd = G.hold ?: return
         // HOLD: a real slide; orange shows in the slot when it is on, as on the real thing
         recess(c, Hd, Hd.height() / 2, 0x99141820.toInt())
         val kw = Hd.width() * 0.44f
-        val kx = Hd.left + if (Deck.hold) Hd.width() * 0.52f else Hd.width() * 0.04f
-        if (Deck.hold) { fill(0xFFFF8A1F.toInt()); r.set(Hd.left + Hd.width() * 0.08f, Hd.top + Hd.height() * 0.3f, Hd.left + Hd.width() * 0.48f, Hd.top + Hd.height() * 0.7f); c.drawRoundRect(r, Hd.height() * 0.2f, Hd.height() * 0.2f, p) }
+        // 3 Dec 2026, Mechack: a hold switch slides. The knob follows the finger along its slot; the
+        // orange is painted on the slot's floor and shows as the knob uncovers it
+        val kx = Hd.left + Hd.width() * (0.04f + 0.48f * live.holdPos.coerceIn(-0.1f, 1.1f))
+        fill(0xFFFF8A1F.toInt()); r.set(Hd.left + Hd.width() * 0.08f, Hd.top + Hd.height() * 0.3f, Hd.left + Hd.width() * 0.48f, Hd.top + Hd.height() * 0.7f); c.drawRoundRect(r, Hd.height() * 0.2f, Hd.height() * 0.2f, p)
         r.set(kx, Hd.top + Hd.height() * 0.08f, kx + kw, Hd.top + Hd.height() * 0.92f)
         p.shader = LinearGradient(0f, Hd.top, 0f, Hd.bottom, F.key[0], F.key[1], Shader.TileMode.CLAMP)
         p.setShadowLayer(dp(2f), 0f, dp(0.6f), 0x66000000); c.drawRoundRect(r, Hd.height() * 0.42f, Hd.height() * 0.42f, p); p.clearShadowLayer(); p.shader = null
         fill(Color.BLACK.a(0.25f)); for (i in 0 until 3) c.drawRect(kx + kw * (0.32f + i * 0.16f), Hd.top + Hd.height() * 0.28f, kx + kw * (0.32f + i * 0.16f) + dp(0.6f), Hd.top + Hd.height() * 0.72f, p)
         val fs = max(dp(9f), G.u * 0.032f)
         engrave(c, "HOLD", Hd.centerX(), Hd.bottom + fs * 1.25f, fs, F, Paint.Align.CENTER, 0.24f)
-        // printed switches: they wake as the finger nears
+        // 3 Dec 2026, Mechack: the printed switches gave no sign they could be touched. They are touch keys
+        // now, as a 00s player's were: a pad of smoked glass set flush in a polished ring, its legend lit
+        // from behind, a light bar at its head that glows while the function is on. They still wake as
+        // the finger nears.
         for (T in G.legends) {
             val onT = if (T.id == "megaBass") Deck.megaBass else Deck.autoRev
             val prox = live.proximity[T.id] ?: 0f
             val wakeEnd = if (T.id == "autoRev") live.sideEnd else 0f
-            val a = (0.62f + 0.38f * max(max(prox, wakeEnd), if (onT) 1f else 0f)) * max(0.2f, detail)
-            c.saveLayerAlpha(T.x, T.y - fs * 1.4f, T.x + T.w + fs * 6, T.y + fs * 0.6f, (a * 255).toInt())
-            engrave(c, T.text, T.x + fs * 1.1f, T.y, fs, F, Paint.Align.LEFT, 0.2f)
-            c.restore()
-            val dr = max(dp(2f), fs * 0.24f)
-            if (wakeEnd > 0.01f) {
-                // the side is running out: auto reverse's lamp pulses, ready to turn the tape
-                val pulse = 0.5f + 0.5f * sin(android.os.SystemClock.uptimeMillis() / 700.0 * 2 * PI).toFloat()
-                p.setShadowLayer(dr * 2.2f, 0f, 0f, 0xFFFFAD33.toInt().a(wakeEnd * pulse))
+            val lift = max(prox, wakeEnd)
+            val P = legendPad(G, T); val rad = P.height() / 2
+            c.saveLayerAlpha(P.left - dp(8f), P.top - dp(8f), P.right + dp(8f), P.bottom + dp(8f), (max(0.2f, detail) * 255).toInt())
+            // the ring, polished, dark above and catching the light below
+            s.strokeWidth = dp(1.2f)
+            s.shader = LinearGradient(0f, P.top, 0f, P.bottom, Color.BLACK.a(0.45f), Color.WHITE.a(0.6f), Shader.TileMode.CLAMP)
+            r.set(P.left - dp(0.7f), P.top - dp(0.7f), P.right + dp(0.7f), P.bottom + dp(0.7f)); c.drawRoundRect(r, rad + dp(0.7f), rad + dp(0.7f), s); s.shader = null
+            // the glass: near black, with a sheen across its upper half that brightens as the finger nears
+            p.shader = LinearGradient(0f, P.top, 0f, P.bottom, 0xF21A1E24.toInt(), 0xF20A0C0F.toInt(), Shader.TileMode.CLAMP)
+            c.drawRoundRect(P, rad, rad, p)
+            p.shader = LinearGradient(0f, P.top, 0f, P.centerY(), Color.WHITE.a(0.14f + 0.12f * lift), 0, Shader.TileMode.CLAMP)
+            c.drawRoundRect(P, rad, rad, p); p.shader = null
+            // on, or touched: light leaks round the glass's edge
+            val glow = (if (onT) 0.5f else 0f) + 0.35f * lift
+            if (glow > 0.01f) { s.strokeWidth = dp(1f); s.color = 0xFFFFAD33.toInt().a(min(1f, glow)); r.set(P.left + dp(0.8f), P.top + dp(0.8f), P.right - dp(0.8f), P.bottom - dp(0.8f)); c.drawRoundRect(r, rad - dp(0.8f), rad - dp(0.8f), s) }
+            // the light bar
+            val bx = T.x + fs * 0.42f
+            val bar = RectF(bx - dp(1.3f), P.centerY() - fs * 0.4f, bx + dp(1.3f), P.centerY() + fs * 0.4f)
+            if (onT || wakeEnd > 0.01f) {
+                // the side is running out: auto reverse's bar pulses, ready to turn the tape
+                val pulse = if (wakeEnd > 0.01f) 0.5f + 0.5f * sin(android.os.SystemClock.uptimeMillis() / 700.0 * 2 * PI).toFloat() else 1f
+                p.setShadowLayer(fs * 0.5f, 0f, 0f, 0xFFFFAD33.toInt().a(max(if (onT) 0.8f else 0f, wakeEnd * pulse)))
             }
-            fill(if (onT) 0xFFFFAD33.toInt() else 0x661E2837); c.drawCircle(T.x + fs * 0.35f, T.y - fs * 0.32f, dr, p); p.clearShadowLayer()
+            fill(if (onT) 0xFFFFAD33.toInt() else Color.WHITE.a(0.14f + 0.2f * lift)); c.drawRoundRect(bar, dp(1.3f), dp(1.3f), p); p.clearShadowLayer()
+            // the legend, lit from behind
+            print(c, T.text, T.x + fs * 1.1f, T.y, fs, if (onT) 0xFFFFE6C0.toInt() else Color.WHITE.a(0.5f + 0.4f * lift), true, Paint.Align.LEFT, fs * 0.2f)
+            c.restore()
         }
         // the battery door: the settings live behind it
         val B = G.battery ?: return
         s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.35f); c.drawRoundRect(B, B.height() * 0.18f, B.height() * 0.18f, s)
         s.strokeWidth = dp(0.6f); s.color = Color.WHITE.a(0.45f); r.set(B.left + dp(0.6f), B.top + dp(0.6f), B.right - dp(0.6f), B.bottom - dp(0.6f)); c.drawRoundRect(r, B.height() * 0.18f, B.height() * 0.18f, s)
-        for (i in 0 until 5) {
-            val yy = B.top + B.height() * (0.2f + i * 0.09f)
+        for (i in 0 until 3) {
+            val yy = B.top + B.height() * (0.17f + i * 0.09f)
             fill(Color.BLACK.a(0.22f)); c.drawRect(B.left + B.width() * 0.18f, yy, B.right - B.width() * 0.18f, yy + dp(0.8f), p)
             fill(Color.WHITE.a(0.35f)); c.drawRect(B.left + B.width() * 0.18f, yy + dp(0.8f), B.right - B.width() * 0.18f, yy + dp(1.3f), p)
+        }
+        // 3 Dec 2026: the phone's charge, in five beads of the bead ring's light. Charging, the next bead
+        // breathes; nearly flat, the last one does
+        val lv = Power.level
+        if (lv >= 0f) {
+            val n = kotlin.math.ceil(lv * 5f - 0.05f).toInt().coerceIn(if (lv > 0.02f) 1 else 0, 5)
+            val br = min(B.height() * 0.05f, B.width() * 0.032f)
+            val by = B.top + B.height() * 0.57f
+            val breath = 0.5f + 0.5f * sin(android.os.SystemClock.uptimeMillis() / 1600.0 * 2 * PI).toFloat()
+            for (i in 0 until 5) {
+                val bx = B.left + B.width() * (0.26f + i * 0.12f)
+                val lit = when {
+                    i < n - 1 -> 1f
+                    i == n - 1 -> if (!Power.charging && lv <= 0.1f) 0.35f + 0.65f * breath else 1f
+                    i == n && Power.charging -> 0.15f + 0.6f * breath
+                    else -> 0f
+                }
+                fill(0x661E2837); c.drawCircle(bx, by, br, p)
+                if (lit > 0.01f) { p.setShadowLayer(br * 1.8f, 0f, 0f, 0xFFFFAD33.toInt().a(0.7f * lit)); fill(0xFFFFAD33.toInt().a(lit)); c.drawCircle(bx, by, br, p); p.clearShadowLayer() }
+            }
         }
         engrave(c, "1.2V NI-MH", B.centerX(), B.top + B.height() * 0.86f, fs * 0.82f, F, Paint.Align.CENTER, 0.12f)
     }
@@ -1812,8 +1907,11 @@ class Painter(ctx: Context) {
         print(c, "+", -L / 2 + 9f, 1.4f, 4.4f, 0xFF1E1E1E.toInt(), true, Paint.Align.CENTER, 0f)
         print(c, "Ni-MH", -L / 2 + 17.5f, -0.6f, 2.6f, 0xFF1E1E1E.toInt(), true, Paint.Align.CENTER, 0.2f)
         print(c, "1.2V  1400mAh", -L / 2 + 17.5f, 2.6f, 2f, 0xFF1E1E1E.toInt(), false, Paint.Align.CENTER, 0.1f)
-        fill(0x55000000)
-        for (i in 0 until 4) c.drawRect(-2f, -3.6f + i * 1.6f, 14f - (i % 2) * 3f, -3.2f + i * 1.6f, p)
+        // 3 Dec 2026, Mechack: the phone's own charge on Nastro's battery, and the time left to play. A
+        // printed label can't change (the engraved readout under the window failed on that logic), so the
+        // cell carries an e-paper panel, as a smart cell of today might: the period cell with the phone's
+        // battery inside it. Its charge is the segments of a battery icon, then the playing time.
+        epaper(c)
         fill(0xFF1E1E1E.toInt()); c.drawRect(L / 2 - 8.5f, -2.4f, L / 2 - 8f, 2.4f, p)   // the "−" bar, as printed on the real thing
         // the metal contacts at each end
         p.shader = LinearGradient(0f, -3f, 0f, 3f, intArrayOf(0xFFF4F5F6.toInt(), 0xFF8D949B.toInt(), 0xFF4D5258.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
