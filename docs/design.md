@@ -233,3 +233,15 @@ Mechack, from a recording of the open deck and the shelf: clear, smoked and opaq
 - **Opaque** (ferric, silver, chrome): unchanged, the tape seen only through the window.
 
 Shadows weaken with how much light the plastic passes. Main 4e9c675, Build APK 75.
+
+## Fifteenth review, 3 Dec: a longer tape, the phone's battery, touch keys, a sliding Hold
+
+Mechack, from screenshots of both screens and Gemini's view that the open tape is 20 to 25% smaller than a real one (an estimate from a photo, not a measurement).
+
+**A longer tape.** A cassette can't be stretched in length alone without distorting it, so its scale is one number. On the cover it was the lid that held it back, and the window stopped at 80 mm with the wordmark's band below. Now the window runs the shell's whole length, nearly the lid's. AUTO REVERSE and NASTRO stand in the column beside it and read up the face, as the print on the tape's own edge does. Only the window shows the shell, so it is the shell's length the lid limits, not its width: its sides pass behind the lid either side of the window. The size now goes between the screens in real millimetres, from each screen's reported density (trusted only near its density bucket), and never exceeds a real cassette. Where a phone doesn't report density believably, it falls back to a share of the screen's height. Open and upright, the half screen's width is now the only limit.
+
+**The phone's battery is Nastro's.** A printed label can't change, so the open AA carries an e-paper panel. It shows a battery icon's five segments, the charge, and the play time left, or CHARGING. The play time comes from a drain rate learned while tapes play on battery the whole way between two charge steps, kept between sessions. Until enough steps have been learned, a starting rate of 6% an hour stands in (an estimate), and the time always reads as approximate (≈). Folded, the battery door has five charge beads in the bead ring's light. Charging, the next bead breathes; nearly flat, the last one does.
+
+**Touch keys.** Mega Bass and Auto Rev gave no sign they could be touched. They are touch keys now, as a 00s player's were: a pad of smoked glass flush in a polished ring, the legend lit from behind, a light bar that glows while the function is on, and a tick under the finger. They still wake as the finger nears, and Auto Rev's bar pulses in a side's last 20 seconds.
+
+**Hold slides.** The knob follows the finger along its slot, with a tick at the detent. Let go past half way and it latches; short of it, it springs back. A tap only nudges it a little way and back, to show it slides. The orange is painted on the slot's floor and shows as the knob uncovers it.
