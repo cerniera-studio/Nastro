@@ -37,6 +37,9 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
 
     val showing get() = visibility == View.VISIBLE
 
+    private val pull = SheetPull(this, { scroll }, { _, _ -> scroll.scrollY <= dp(6) }, { hide() })
+    override fun dispatchTouchEvent(e: android.view.MotionEvent) = pull.dispatch(e) { super.dispatchTouchEvent(it) }
+
     init {
         visibility = View.GONE
         setBackgroundColor(0x8C05070A.toInt())
@@ -52,6 +55,9 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
         panel.setPadding(dp(22), dp(22), dp(22), dp(30))
         scroll.addView(panel)
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        // A handle at the top: the sheet pulls down to close, or a tap on the handle closes it
+        panel.setPadding(dp(22), dp(8), dp(22), dp(30))
+        panel.addView(SheetPull.handle(this, RULE) { hide() }, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)).apply { bottomMargin = dp(6) })
         build()
     }
 
@@ -153,6 +159,7 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
 
     fun show() {
         refreshAll()
+        pull.reset()
         visibility = View.VISIBLE
         alpha = 0f; animate().alpha(1f).setDuration(180).start()
         scroll.translationY = dp(600).toFloat()

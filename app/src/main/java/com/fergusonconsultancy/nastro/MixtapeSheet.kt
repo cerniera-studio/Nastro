@@ -75,6 +75,10 @@ class MixtapeSheet(ctx: Context, private val done: (id: Long, deleted: Boolean) 
 
     val showing get() = visibility == View.VISIBLE
 
+    // Pulls down to close like Cancel: from the handle, the head, or a list at its top (a deliberate pull, not a stray tap)
+    private val pull = SheetPull(this, { panel }, { x, y -> !SheetPull.scrollsUp(onTape, x, y) && !SheetPull.scrollsUp(songsList, x, y) }, { close() })
+    override fun dispatchTouchEvent(e: android.view.MotionEvent) = pull.dispatch(e) { super.dispatchTouchEvent(it) }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
         val h = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
@@ -165,6 +169,7 @@ class MixtapeSheet(ctx: Context, private val done: (id: Long, deleted: Boolean) 
         tab = if (chosen.isEmpty()) 1 else 0
         title.text = if (m == null) "NEW MIXTAPE" else "MIXTAPE"
         filter(); refresh()
+        pull.reset()
         visibility = View.VISIBLE
         alpha = 0f; animate().alpha(1f).setDuration(180).start()
         panel.translationY = dp(700).toFloat()
@@ -411,7 +416,8 @@ class MixtapeSheet(ctx: Context, private val done: (id: Long, deleted: Boolean) 
             setStroke(dp(1), RULE)
         }
         panel.isClickable = true
-        panel.setPadding(dp(20), dp(20), dp(20), dp(8))
+        panel.setPadding(dp(20), dp(8), dp(20), dp(8))
+        panel.addView(SheetPull.handle(this, RULE) { close() }, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)).apply { bottomMargin = dp(4) })
         addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         build()
     }
