@@ -130,7 +130,7 @@ fi
 timeout 20 adb shell am force-stop $PKG
 
 # ---- 4. Pictures for the studio's site: the Walkman open on the main screen, full screen, with a
-# tape in. Nothing here fails the run.
+# tape in, and the cover at rest (check 1 keeps the cover playing). Nothing here fails the run.
 adb shell wm density 280; adb shell wm size 1503x1568; sleep 3
 timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
 sleep 8
