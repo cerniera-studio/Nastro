@@ -129,17 +129,21 @@ else
 fi
 timeout 20 adb shell am force-stop $PKG
 
-# ---- 4. Pictures for the studio's site: the Walkman open on the main screen, full screen, with a
-# tape in, and the cover at rest (check 1 keeps the cover playing). Nothing here fails the run.
+# ---- 4. Pictures for the studio's site, of a sample tape (Summer Sessions, by Sample Artist): the
+# player open on the main screen, full screen, and the cover playing, upright and turned. Nothing here
+# fails the run.
 adb shell wm density 280; adb shell wm size 1503x1568; sleep 3
 timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
 sleep 8
 timeout 20 adb exec-out screencap -p > showcase-main-open.png && note "Showcase: the main screen photographed"
 timeout 20 adb shell am force-stop $PKG
-adb shell wm density 320; adb shell wm size 823x1920; sleep 3
-timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity >/dev/null
-sleep 6
-timeout 20 adb exec-out screencap -p > showcase-cover-still.png && note "Showcase: the cover photographed"
+adb shell wm density 320; adb shell wm size 823x1920; adb shell settings put system user_rotation 0; sleep 3
+timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+sleep 8
+timeout 20 adb exec-out screencap -p > showcase-cover-still.png && note "Showcase: the cover photographed, upright"
+adb shell settings put system user_rotation 1; sleep 5
+timeout 20 adb exec-out screencap -p > showcase-cover-landscape.png && note "Showcase: the cover photographed, turned"
+adb shell settings put system user_rotation 0; sleep 2
 timeout 20 adb shell am force-stop $PKG
 timeout 20 adb shell wm size reset; timeout 20 adb shell wm density reset
 
