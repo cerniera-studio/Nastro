@@ -277,3 +277,11 @@ Mechack, from a screenshot of the cover upright in Visconti.
 - **No trail.** The beaded line from the bar's foot to play's ring cut across rewind's well. It has gone: the bar ends at its Auto Rev lamp, and play keeps its own ring.
 - **The lid and the window.** The lid reaches closer to the player's top edge and to the keys. The window is now a rectangle with corners following the lid's bezel instead of a pill, and a little wider (44 mm across against 34), so window and lid read as one shape. The wordmark's column is narrower, so NASTRO is set a little smaller.
 - **A lamp gauge.** The battery gauge is a lamp of Fanale's make laid across the door: a ribbed smoked lens in a black housing, lit from E towards F to the phone's charge. Its colour follows thresholds, as a dashboard's warnings do: above half the lamps' warm white, from half to a fifth amber, below a fifth red. The unlit length holds an ember. Charging, light runs along it, and after dark the lit length glows into the door.
+
+## Nineteenth review, 4 Dec (evening): a polished chamfer, a framed window
+
+Mechack, with photographs of the HTC 10 (2016) and its wide diamond-cut chamfer circled: the window shorter and narrower, and the lid given a thicker, chamfered edge, so the player reads wider.
+
+- **The chamfer.** A wide bevel is cut round the lid's brushed face and polished bright, as the HTC 10's diamond-cut edge is: polished against brushed, as the mandate's Audi TT details are. It is lit from the upper left, so its top and hinge sides shine and the far sides fall darker. The light follows the hand as the phone tilts, and a glint runs along its top. Where it meets the face, a crisp bright cut line, with the face's edge a shade darker just inside.
+- **A framed window.** The window is shorter (80 mm) and narrower (38 mm), so brushed metal frames it above and below, and its corners follow the face's inside the chamfer. The tape keeps its size, which the open screen's width sets; the window shows its middle, and the shell's ends pass behind the lid, as on the WM-EX610's body.
+- Fanale and the wordmark sit inside the chamfer. With the window narrower, the wordmark's column is wider again, so NASTRO is set larger.
