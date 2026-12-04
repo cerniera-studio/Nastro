@@ -105,7 +105,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          */
         const val WIN_ACROSS = 34f
         /** The upright cover's window (4 Dec 2026): a rounded rectangle like the lid, framed by brushed metal. */
-        const val WIN_ACROSS_TALL = 38f
+        const val WIN_ACROSS_TALL = 34f
         const val WIN_ALONG_TALL = 80f
         const val WIN_ALONG = 80f
         private const val REEL_Y = -2f
@@ -213,7 +213,9 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             body = bleed?.let { RectF(it) } ?: RectF(x, this.y, x + w, this.y + this.h)
             lcd = RectF()
             // 4 Dec 2026 (late), Mechack: the lid reaches closer to the player's top edge and to the keys
-            val ld = RectF(x + 0.045f * w, this.y + 0.018f * w, x + 0.955f * w, this.y + 0.042f * w + lidH)
+            // 4 Dec 2026 (night), Mechack: the player looked a tad bulky. The lid runs nearer the sides, so
+            // the face reads wider
+            val ld = RectF(x + 0.03f * w, this.y + 0.018f * w, x + 0.97f * w, this.y + 0.042f * w + lidH)
             lid = ld
             // 3 Dec 2026, Mechack: the tape could be longer, with room to spare below the window (the
             // wordmark's band) and the cassette "20 to 25% smaller" than a real one. The window now runs the
@@ -232,7 +234,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // (from the HTC 10): the lid gets a wide polished chamfer, and the window is shorter and
             // narrower, leaving brushed metal above and below it, so the player reads wider. The tape stays
             // its size; the window shows its middle, the shell's ends passing behind the lid.
-            chamfer = 0.024f * w
+            chamfer = 0.014f * w
             val across = WIN_ACROSS_TALL; val alongMax = WIN_ALONG_TALL
             k = min(roomH / alongMax, 0.334f * w / (across / 2)).let { if (mm > 0f) min(it, mm) else it }
             val along = min(alongMax, roomH / k)
@@ -242,8 +244,10 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             lensR = (min(ld.width(), ld.height()) * 0.079f - chamfer).coerceAtLeast(0.02f * w) * 0.9f
             // Fanale (28 Nov 2026): the lamp's housing runs up the lid's hinge edge, the left when folded
             val bw = 0.066f * w
+            // 4 Dec 2026 (night), Mechack: the bar shortened to the window's length, its lamps level with the
+            // window's ends, for balance
             val bl = ld.left + chamfer + 0.014f * w
-            val bb = RectF(bl, ld.top + 0.045f * w, bl + bw, ld.bottom - 0.045f * w)
+            val bb = RectF(bl, ln.top, bl + bw, ln.bottom)
             bar = bb
             // the pill sits over the reels, which are 2 mm above the shell's middle
             tx = lcx + REEL_Y * k; ty = lcy
@@ -1473,7 +1477,7 @@ class Painter(ctx: Context) {
             c.drawRect(Ld, p); p.shader = null
             c.restore()
         }
-        if (G.chamfer > 0f) chamferEdge(c, Ld, lr, G.chamfer, F)
+        if (G.chamfer > 0f) { swell(c, G, Ld, lr); chamferEdge(c, Ld, lr, G.chamfer, F) }
         s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.42f); r.set(Ld.left - dp(0.5f), Ld.top - dp(0.5f), Ld.right + dp(0.5f), Ld.bottom + dp(0.5f)); c.drawRoundRect(r, lr, lr, s)
         // the seam's lit edge; on lacquer, a champagne coachline
         s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f); r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s)
@@ -1491,7 +1495,7 @@ class Painter(ctx: Context) {
             // 4 Dec 2026 (evening), Mechack: with the window framed by brushed metal, the wordmark goes across
             // the band above it, centred on the window, as a maker's name sits above a screen. Upright it
             // reads as a mark should; on its side it turns with the face, as all the face's print does
-            val bandT = Ld.top + G.chamfer; val bandH = Ln.top - bandT
+            val bandT = max(Ld.top + G.chamfer, G.ty - CW / 2 * G.k); val bandH = Ln.top - bandT
             val fw = min(min(G.u * 0.11f, dp(44f)), bandH * 0.42f)
             engrave(c, "NASTRO", Ln.centerX(), bandT + bandH / 2 + fw * 0.36f, fw, F, Paint.Align.CENTER, 0.42f)
         }
@@ -1578,6 +1582,38 @@ class Painter(ctx: Context) {
     }
 
     /**
+     * The lid pulled taut over the cassette (4 Dec 2026, night). Mechack: open, the tape fills its cradle
+     * to the edges and the body looks muscular; the cover should carry the same width, the way a Giulia
+     * Quadrifoglio's metal is pulled over its haunches. The window shows only the tape's middle, so the
+     * metal shows the rest: the whole shell, at its real size, swells the lid from beneath, its outline
+     * raised in the brushed face, lit along the shoulders that face the light and shadowed along the
+     * others, with a crisp line where the metal turns over each edge. Its sides run out to the lid's edges.
+     */
+    private fun swell(c: Canvas, G: PlayerGeom, Ld: RectF, lr: Float) {
+        val k = G.k
+        val E = RectF(G.tx - CH / 2 * k, G.ty - CW / 2 * k, G.tx + CH / 2 * k, G.ty + CW / 2 * k)
+        val er = 3.2f * k
+        val lx = Light.x.coerceIn(-1f, 1f); val ly = Light.y.coerceIn(-1f, 1f)
+        val d = 0.9f * k
+        c.save(); path.reset(); path.addRoundRect(Ld, lr, lr, Path.Direction.CW); c.clipPath(path)
+        // the raised form: a faint lift over its whole area, brighter towards the light
+        shade(LinearGradient(E.left, E.top, E.right, E.bottom, intArrayOf(Color.WHITE.a(0.10f + 0.04f * lx), 0, Color.BLACK.a(0.07f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
+        c.drawRoundRect(E, er, er, p); p.shader = null
+        // its shoulders, soft: shade falling off the edges away from the light, light on those facing it
+        val ox = d * (0.6f - 0.4f * lx); val oy = d * (0.6f - 0.4f * ly)
+        for ((wd, al) in listOf(3.2f to 0.035f, 2f to 0.045f, 1f to 0.06f)) {
+            s.strokeWidth = wd * k
+            s.color = Color.BLACK.a(al); r.set(E.left + ox, E.top + oy, E.right + ox, E.bottom + oy); c.drawRoundRect(r, er, er, s)
+            s.color = Color.WHITE.a(al * 1.3f); r.set(E.left - ox, E.top - oy, E.right - ox, E.bottom - oy); c.drawRoundRect(r, er, er, s)
+        }
+        // the crease where the metal turns over the shell's edge: bright on the lit side, dark on the other
+        s.strokeWidth = dp(0.9f)
+        s.shader = LinearGradient(E.left, E.top, E.right, E.bottom, intArrayOf(Color.WHITE.a(0.75f), Color.WHITE.a(0.15f), Color.BLACK.a(0.35f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        s.color = Color.BLACK; c.drawRoundRect(E, er, er, s); s.shader = null
+        c.restore()
+    }
+
+    /**
      * The lid's chamfer (4 Dec 2026, from the HTC 10): a wide bevel cut round the brushed face and polished
      * bright, as a diamond-cut edge is. It is lit from the upper left, so its top and hinge sides shine and
      * the far sides fall darker; the light follows the hand as the phone tilts, and a glint runs along it.
@@ -1591,7 +1627,7 @@ class Painter(ctx: Context) {
         path.addRoundRect(Ld, lr, lr, Path.Direction.CW); path.addRoundRect(In, ir, ir, Path.Direction.CW)
         c.clipPath(path); path.fillType = Path.FillType.WINDING
         val base = F.lid[0]
-        val hi = lerpColor(base, Color.WHITE, 0.6f); val mid = lerpColor(base, Color.WHITE, 0.22f); val lo = lerpColor(F.lid[1], Color.BLACK, 0.3f)
+        val hi = lerpColor(base, Color.WHITE, 0.42f); val mid = lerpColor(base, Color.WHITE, 0.15f); val lo = lerpColor(F.lid[1], Color.BLACK, 0.25f)
         val lx = Light.x * 0.25f; val ly = Light.y * 0.25f
         shade(LinearGradient(Ld.left + Ld.width() * lx, Ld.top + Ld.height() * ly, Ld.right, Ld.bottom,
             intArrayOf(hi, mid, lo, mid), floatArrayOf(0f, 0.3f, 0.75f, 1f), Shader.TileMode.CLAMP))
@@ -1606,7 +1642,7 @@ class Painter(ctx: Context) {
         c.drawCircle(gx, Ld.top + cw * 0.5f, cw * 5f, p); p.shader = null
         c.restore()
         // the cut: a bright line, the face's edge a shade darker inside it
-        s.strokeWidth = dp(1.2f); s.color = Color.WHITE.a(0.85f); c.drawRoundRect(In, ir, ir, s)
+        s.strokeWidth = dp(0.9f); s.color = Color.WHITE.a(0.7f); c.drawRoundRect(In, ir, ir, s)
         s.strokeWidth = dp(0.7f); s.color = Color.BLACK.a(0.22f)
         r.set(In.left + dp(1.2f), In.top + dp(1.2f), In.right - dp(1.2f), In.bottom - dp(1.2f)); c.drawRoundRect(r, ir, ir, s)
     }
@@ -2469,12 +2505,25 @@ class Painter(ctx: Context) {
     }
 
     /** [area] holds the tapes; [bg], when given, is the full-bleed panel behind them (square-cornered). */
-    fun shelf(c: Canvas, area: RectF, slots: List<Slot>, lean: FloatArray, header: Boolean, onDoor: Boolean, count: Int, scroll: Float = 0f, bg: RectF? = null, hingeBottom: Boolean = false) {
+    fun shelf(c: Canvas, area: RectF, slots: List<Slot>, lean: FloatArray, header: Boolean, onDoor: Boolean, count: Int, scroll: Float = 0f, bg: RectF? = null, hingeBottom: Boolean = false, well: RectF? = null) {
         val fade = 1 - Deck.conc * 0.75f
         val panel = bg ?: area
         val rad = if (bg != null) 0f else dp(18f)
         if (onDoor) doorInside(c, panel, true, rad, hingeBottom) else { fill(0xFF13171C.toInt()); c.drawRoundRect(panel, rad, rad, p) }
-        c.save(); path.reset(); path.addRoundRect(panel, rad, rad, Path.Direction.CW); c.clipPath(path)
+        // 4 Dec 2026 (night), Mechack: scrolling, the tapes ran past the chassis, under the status bar and off
+        // the door's foot, which looked like a fault. The shelf is a tray sunk into the door now, as tall as
+        // the compartment and the battery bay opposite, top to top and foot to foot, and the tapes stay in it
+        val clipR = well ?: panel
+        val clipRad = if (well != null) dp(10f) else rad
+        if (well != null) {
+            fill(0xFF0E1216.toInt()); c.drawRoundRect(well, clipRad, clipRad, p)
+            shade(LinearGradient(0f, well.top, 0f, well.top + dp(14f), Color.BLACK.a(0.5f), 0, Shader.TileMode.CLAMP))
+            c.drawRoundRect(well, clipRad, clipRad, p); p.shader = null
+            s.strokeWidth = dp(1.2f); s.color = Color.WHITE.a(0.3f)
+            r.set(well.left, well.top + dp(0.8f), well.right, well.bottom + dp(0.8f)); c.drawRoundRect(r, clipRad, clipRad, s)
+            s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.6f); c.drawRoundRect(well, clipRad, clipRad, s)
+        }
+        c.save(); path.reset(); path.addRoundRect(clipR, clipRad, clipRad, Path.Direction.CW); c.clipPath(path)
         if (header) {
             // The heading scrolls away with the tapes rather than sliding under them
             val pad = dp(18f)

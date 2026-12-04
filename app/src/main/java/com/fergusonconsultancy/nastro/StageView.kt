@@ -59,6 +59,9 @@ class StageView(ctx: Context) : View(ctx) {
     private var deck: PlayerGeom? = null
     private var face: PlayerGeom? = null           // the face over the right half, for the swing
     private val shelfArea = RectF()
+    /** The shelf's tray on the open door, level with the compartment and the battery bay (4 Dec 2026). */
+    private val shelfWell = RectF()
+    private var useWell = false
     /** The full-bleed panel behind the shelf: the inside of the door, edge to edge. */
     private val shelfBg = RectF()
     private var slots: List<Painter.Slot> = emptyList()
@@ -344,6 +347,7 @@ class StageView(ctx: Context) : View(ctx) {
         val L = pl.toFloat(); val T = pt.toFloat()
         val W = (fw - pl - pr).toFloat(); val H = (fh - pt - pb).toFloat()
         if (W <= 0 || H <= 0) return
+        useWell = false
         // Full-bleed: the open Walkman spans the whole main screen (the door's inside on the left, the
         // compartment on the right, meeting at the crease), and folded, the face fills the cover screen.
         // The parts keep clear of the camera and system bars; the metal runs to every edge.
@@ -383,7 +387,16 @@ class StageView(ctx: Context) : View(ctx) {
                 val rk = realK(); if (rk > 0f) Prefs.setTapeF("mainMaxF", it.kMax / rk)
             }
             shelfBg.set(0f, 0f, half, Hf)
-            shelfArea.set(L + dp(12f), T + dp(6f), half - dp(12f), T + H - dp(6f))
+            // the shelf's tray runs from the compartment's top to the battery bay's foot, lips included
+            val d = deck; val comp = d?.comp; val cl = d?.cell
+            if (d != null && comp != null && cl != null) {
+                val lip = PlayerGeom.LIP * d.k
+                shelfWell.set(L + dp(8f), comp.top - lip, half - dp(8f), cl.bottom + lip)
+                shelfArea.set(shelfWell.left + dp(4f), shelfWell.top + dp(2f), shelfWell.right - dp(4f), shelfWell.bottom - dp(2f))
+                useWell = true
+            } else {
+                shelfArea.set(L + dp(12f), T + dp(6f), half - dp(12f), T + H - dp(6f))
+            }
         } else {
             val v = easeOut(view)
             val off = v * Wf * 1.04f
@@ -635,7 +648,7 @@ class StageView(ctx: Context) : View(ctx) {
     }
 
     private fun drawShelf(c: Canvas) {
-        painter.shelf(c, shelfArea, slots, lean, true, open, Library.tapes.size, shelfScroll, shelfBg, open && stacked)
+        painter.shelf(c, shelfArea, slots, lean, true, open, Library.tapes.size, shelfScroll, shelfBg, open && stacked, if (useWell && open && !stacked) shelfWell else null)
         // a tape is waiting in the open Walkman: shutting the door will play it
         if (open && Deck.resumeOnShut) {
             val cy = shelfArea.top + dp(56f) - shelfScroll
