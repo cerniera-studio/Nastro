@@ -61,6 +61,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
     var legends: List<Legend> = emptyList()
     var lid: RectF? = null
     var lens: RectF? = null
+    /** The window's corner radius; 0 for a pill (half its narrow side). */
+    var lensR = 0f
     var hold: RectF? = null
     var battery: RectF? = null
     var wheel: RectF? = null
@@ -100,6 +102,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          * reels and their packs, as on the WM-10, while the tape behind it is now as big as the lid holds.
          */
         const val WIN_ACROSS = 34f
+        /** The upright cover's window across (4 Dec 2026): wider, a rounded rectangle like the lid. */
+        const val WIN_ACROSS_TALL = 44f
         const val WIN_ALONG = 80f
         private const val REEL_Y = -2f
 
@@ -205,25 +209,30 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             radius = if (bleed != null) 0f else w * 0.12f
             body = bleed?.let { RectF(it) } ?: RectF(x, this.y, x + w, this.y + this.h)
             lcd = RectF()
-            val ld = RectF(x + 0.045f * w, this.y + 0.03f * w, x + 0.955f * w, this.y + 0.03f * w + lidH)
+            // 4 Dec 2026 (late), Mechack: the lid reaches closer to the player's top edge and to the keys
+            val ld = RectF(x + 0.045f * w, this.y + 0.018f * w, x + 0.955f * w, this.y + 0.042f * w + lidH)
             lid = ld
             // 3 Dec 2026, Mechack: the tape could be longer, with room to spare below the window (the
             // wordmark's band) and the cassette "20 to 25% smaller" than a real one. The window now runs the
             // shell's whole length, nearly the lid's; AUTO REVERSE and the wordmark move into the column
             // beside it, reading up the face as the print on the tape's own edge does.
-            val topBand = ld.height() * 0.035f
-            val botBand = ld.height() * 0.035f
+            val topBand = ld.height() * 0.025f
+            val botBand = ld.height() * 0.025f
             val roomH = ld.height() - topBand - botBand
             // 28 Nov 2026, Mechack: the cover's tape as big as physically possible; it is the reference the
             // open compartment follows. Only the window shows the shell, so it is the shell's length the lid
             // limits, not its width: its sides pass behind the lid either side of the window. The window
             // keeps clear of the lamp bar on the hinge edge. [mm], when given, is the most the open
             // compartment can match (and never more than real size), so the two stay one size.
-            k = min(roomH / (CW + 1f), 0.334f * w / (WIN_ACROSS / 2)).let { if (mm > 0f) min(it, mm) else it }
-            val across = WIN_ACROSS; val along = min(CW - 1.5f, roomH / k)
+            // 4 Dec 2026 (late), Mechack: the window follows the lid's own shape, a rectangle with the
+            // bezel's rounded corners instead of a pill, a little wider, so window and lid read as one
+            val across = WIN_ACROSS_TALL
+            k = min(roomH / (CW + 1f), 0.334f * w / (across / 2)).let { if (mm > 0f) min(it, mm) else it }
+            val along = min(CW - 1.5f, roomH / k)
             val lcx = ld.centerX(); val lcy = ld.top + topBand + roomH / 2
             val ln = RectF(lcx - across / 2 * k, lcy - along / 2 * k, lcx + across / 2 * k, lcy + along / 2 * k)
             lens = ln
+            lensR = min(ld.width(), ld.height()) * 0.079f * 0.8f
             // Fanale (28 Nov 2026): the lamp's housing runs up the lid's hinge edge, the left when folded
             val bw = 0.066f * w
             val bb = RectF(ld.left + 0.025f * w, ld.top + 0.045f * w, ld.left + 0.025f * w + bw, ld.bottom - 0.045f * w)
@@ -231,7 +240,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // the pill sits over the reels, which are 2 mm above the shell's middle
             tx = lcx + REEL_Y * k; ty = lcy
             win = RectF(ln)
-            chan = RectF(x + 0.055f * w, ld.bottom + 0.05f * w, x + 0.945f * w, ld.bottom + 0.24f * w)
+            chan = RectF(x + 0.055f * w, ld.bottom + 0.038f * w, x + 0.945f * w, ld.bottom + 0.228f * w)
             keys = keyRow(chan)
             keysRev = keyRow(chan, reversed = true)
             val st = RectF(x + 0.07f * w, chan.bottom + 0.035f * w, x + 0.93f * w, chan.bottom + 0.205f * w)
@@ -239,7 +248,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // 4 Dec 2026, Mechack: Mega Bass and Auto Rev looked out of place beside the keys. They are lamps
             // at Fanale's two ends now, as an Alfa's rear cluster carries its indicators at the ends of its
             // light, and the bead bar is shortened between them
-            val kl = bw * 5f
+            val kl = bw * 4.2f
             legends = listOf(
                 Legend("megaBass", "MEGA BASS", bb.left, bb.top, bw, kl),
                 Legend("autoRev", "AUTO REV", bb.left, bb.bottom - kl, bw, kl),
@@ -441,12 +450,15 @@ class Painter(ctx: Context) {
 
     // ---- text ---------------------------------------------------------------------------------
     private fun print(c: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, semi: Boolean = true,
-                      align: Paint.Align = Paint.Align.LEFT, trackMm: Float = 0f) {
+                      align: Paint.Align = Paint.Align.LEFT, trackMm: Float = 0f, halo: Int = 0, haloR: Float = 0f) {
         t.typeface = if (semi) printS else printM
         t.textSize = size; t.color = color; t.textAlign = align
         t.letterSpacing = if (size > 0) trackMm / size else 0f
         t.shader = null; t.clearShadowLayer()
+        // a halo, for print lit from behind (scaled with the text where small text is laid out larger)
+        if (halo != 0 && haloR > 0f) t.setShadowLayer(if (size in 0.01f..24f) haloR * 48f / size else haloR, 0f, 0f, halo)
         drawSmall(c, text, x, y)
+        t.clearShadowLayer()
         t.letterSpacing = 0f
     }
 
@@ -1539,24 +1551,9 @@ class Painter(ctx: Context) {
         }
         // the lamps at its ends: Mega Bass and Auto Rev
         for (T in G.legends) lampKey(c, T, if (T.id == "megaBass") Deck.megaBass else Deck.autoRev,
-            live.proximity[T.id] ?: 0f, if (T.id == "autoRev") live.sideEnd else 0f, detail)
-        // the bar runs on into the ring round play: a fine beaded line from its foot, under rewind
-        val keys = G.keys; val rev = G.keysRev
-        val playA = keys.firstOrNull { it.key == Deck.Key.PLAY } ?: return
-        val playB = rev.firstOrNull { it.key == Deck.Key.PLAY } ?: playA
-        val o = live.order
-        val pcx = playA.cx + (playB.cx - playA.cx) * o; val pcy = playA.cy + (playB.cy - playA.cy) * o
-        val ringR = playA.r * 1.18f
-        val yLine = pcy + ringR + B.width() * 0.35f
-        path.reset(); path.moveTo(B.centerX(), B.bottom); path.lineTo(B.centerX(), yLine - rad)
-        path.quadTo(B.centerX(), yLine, B.centerX() + rad, yLine)
-        path.lineTo(pcx - rad, yLine); path.quadTo(pcx, yLine, pcx, pcy + ringR)
-        val pm = android.graphics.PathMeasure(path, false)
-        val len = pm.length; val gap = br * 3.2f; val pt = FloatArray(2)
-        val lit = Deck.mode == Deck.Mode.PLAY
-        fill(if (lit) (0xFFFFAD33.toInt()).a(0.75f) else 0xFF4A3012.toInt())
-        var d = gap
-        while (d < len - gap * 0.5f) { pm.getPosTan(d, pt, null); c.drawCircle(pt[0], pt[1], br * 0.55f, p); d += gap }
+            live.proximity[T.id] ?: 0f, if (T.id == "autoRev") live.sideEnd else 0f, detail, live)
+        // 4 Dec 2026 (late), Mechack: the beaded trail from the bar's foot to play's ring cut across rewind.
+        // It has gone: the bar ends at its Auto Rev lamp, and play keeps its own ring.
     }
 
     /**
@@ -1572,7 +1569,15 @@ class Painter(ctx: Context) {
         return ch(24) or ch(16) or ch(8) or ch(0)
     }
 
-    private fun lampKey(c: Canvas, T: Legend, on: Boolean, prox: Float, wakeEnd: Float, detail: Float) {
+    /** A shader drawn at full strength: the paint's own alpha would otherwise dim it. */
+    private fun shade(sh: Shader) { p.color = Color.BLACK; p.shader = sh }
+
+    private fun lampKey(c: Canvas, T: Legend, on: Boolean, prox: Float, wakeEnd: Float, detail: Float, live: Live) {
+        // 4 Dec 2026 (late), Mechack: Auto Rev was hard to see. The cause was a fault, not the design: the
+        // lamp's glass and glow were drawn with whatever opacity the paint held from the last thing drawn,
+        // so Auto Rev (drawn after the beads) came out nearly clear and Mega Bass didn't. Every gradient here
+        // is now drawn at full strength. The legends are lit as the transport keys' symbols are: in daylight
+        // a crisp cream, deeper in sun; after dark lit from behind in the keys' warm-white core and halo.
         val R = RectF(T.x, T.y, T.x + T.w, T.y + T.h)
         val bw = R.width(); val ins = bw * 0.14f
         val Ln = RectF(R.left + ins, R.top + ins, R.right - ins, R.bottom - ins)
@@ -1582,46 +1587,52 @@ class Painter(ctx: Context) {
         c.saveLayerAlpha(R.left - bw, R.top - bw, R.right + bw, R.bottom + bw, (max(0.25f, detail) * 255).toInt())
         // the glow it throws on the housing round it
         if (light > 0.01f) {
-            p.shader = RadialGradient(R.centerX(), R.centerY(), R.height() * 0.75f, 0xFFFFC870.toInt().a(0.32f * light), 0, Shader.TileMode.CLAMP)
+            shade(RadialGradient(R.centerX(), R.centerY(), R.height() * 0.75f, 0xFFFFC870.toInt().a(0.35f * light), 0, Shader.TileMode.CLAMP))
             c.drawRoundRect(R, bw / 2, bw / 2, p); p.shader = null
         }
         // the lens: dark smoked glass, lit warm from within when on
-        p.shader = LinearGradient(Ln.left, 0f, Ln.right, 0f, intArrayOf(0xFF17130F.toInt(), 0xFF221A12.toInt(), 0xFF120F0C.toInt()), null, Shader.TileMode.CLAMP)
+        shade(LinearGradient(Ln.left, 0f, Ln.right, 0f, intArrayOf(0xFF1E1913.toInt(), 0xFF2A2117.toInt(), 0xFF17130F.toInt()), null, Shader.TileMode.CLAMP))
         c.drawRoundRect(Ln, lr, lr, p); p.shader = null
         if (light > 0.01f) {
-            p.shader = RadialGradient(Ln.centerX(), Ln.centerY(), Ln.height() * 0.6f, intArrayOf(0xFFFFF1D6.toInt().a(0.85f * light), 0xFFFFAD33.toInt().a(0.45f * light), 0), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            shade(RadialGradient(Ln.centerX(), Ln.centerY(), Ln.height() * 0.62f, intArrayOf(0xFFFFF1D6.toInt().a(0.95f * light), 0xFFFFB648.toInt().a(0.7f * light), 0xFFFF9A20.toInt().a(0.35f * light)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP))
             c.drawRoundRect(Ln, lr, lr, p); p.shader = null
         }
-        // the legend on the reflector, reading down the bar
-        // 4 Dec 2026 (later), Mechack: the legends were hard to read, Auto Rev's especially. Set larger,
-        // and off they are printed in warm white on the dark lens, so both read plainly lit or unlit
+        // the legend, reading down the bar
         val fs = bw * 0.5f
         t.typeface = printS; t.letterSpacing = 0.14f; t.textSize = 48f
         val tw = t.measureText(T.text) * fs / 48f; t.letterSpacing = 0f
         val f2 = if (tw > Ln.height() * 0.84f) fs * Ln.height() * 0.84f / tw else fs
-        val ink = if (on) 0xFF2A1A08.toInt() else lerpColor(0xFFD9C3A0.toInt(), 0xFFFFE2B0.toInt(), prox)
         c.save(); c.translate(Ln.centerX() - f2 * 0.36f, Ln.centerY()); c.rotate(90f)
-        print(c, T.text, 0f, 0f, f2, ink, true, Paint.Align.CENTER, f2 * 0.14f); c.restore()
+        if (on) {
+            // lit: the legend stands dark on the glowing lens
+            print(c, T.text, 0f, 0f, f2, 0xFF2A1A08.toInt(), true, Paint.Align.CENTER, f2 * 0.14f)
+        } else {
+            val glow = live.dark
+            val day = lerpColor(0xFFEDE3CF.toInt(), 0xFFFFFFFF.toInt(), live.bright)
+            val ink = lerpColor(lerpColor(day, GLOW_CORE, glow), 0xFFFFF6E6.toInt(), prox)
+            print(c, T.text, 0f, 0f, f2, ink, true, Paint.Align.CENTER, f2 * 0.14f,
+                halo = if (glow > 0.01f) GLOW.a(0.9f * glow) else 0, haloR = f2 * 0.5f)
+        }
+        c.restore()
         // optic ribs moulded across the lens, catching the light
         c.save(); path.reset(); path.addRoundRect(Ln, lr, lr, Path.Direction.CW); c.clipPath(path)
         val step = max(dp(2.2f), bw * 0.09f)
         var yy = Ln.top + step / 2
         while (yy < Ln.bottom) {
-            fill(Color.WHITE.a(0.05f + 0.1f * light)); c.drawRect(Ln.left, yy, Ln.right, yy + dp(0.6f), p)
+            fill(Color.WHITE.a(0.04f + 0.1f * light)); c.drawRect(Ln.left, yy, Ln.right, yy + dp(0.6f), p)
             yy += step
         }
         // the glass's own highlight down its lit side
-        p.shader = LinearGradient(Ln.left, 0f, Ln.right, 0f, intArrayOf(Color.WHITE.a(0.2f), 0, 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+        shade(LinearGradient(Ln.left, 0f, Ln.right, 0f, intArrayOf(Color.WHITE.a(0.2f), 0, 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP))
         c.drawRect(Ln, p); p.shader = null
         c.restore()
-        // a chrome bezel between lamp and beads
         s.strokeWidth = dp(0.8f); s.color = Color.WHITE.a(0.22f); c.drawRoundRect(Ln, lr, lr, s)
         c.restore()
     }
 
     private fun lens(c: Canvas, G: PlayerGeom, detail: Float, lifting: Boolean) {
         val L = G.lens ?: return
-        val rad = min(L.width(), L.height()) / 2
+        val rad = if (G.lensR > 0f) G.lensR else min(L.width(), L.height()) / 2
         r.set(L.left - dp(2f), L.top - dp(2f), L.right + dp(2f), L.bottom + dp(2f))
         p.shader = LinearGradient(L.left, L.top, L.right, L.bottom, intArrayOf(0xFFF4F6F8.toInt(), 0xFF8B939C.toInt(), 0xFFD9DEE3.toInt()), null, Shader.TileMode.CLAMP)
         c.drawRoundRect(r, rad + dp(2f), rad + dp(2f), p); p.shader = null
@@ -1870,46 +1881,68 @@ class Painter(ctx: Context) {
         // slot is, with a light pipe in it lit to the charge, the bead bar's amber with its bright head. E
         // and F are engraved at its ends. Charging, light runs along it to the head; nearly flat, it
         // turns red.
-        gauge(c, B, fs, F)
+        gauge(c, B, fs, F, live)
         engrave(c, "1.2V NI-MH", B.centerX(), B.top + B.height() * 0.86f, fs * 0.82f, F, Paint.Align.CENTER, 0.12f)
     }
 
-    /** The battery door's gauge: a slot across [B] with a light pipe lit to the phone's charge. */
-    private fun gauge(c: Canvas, B: RectF, fs: Float, F: Finish) {
+    /**
+     * The battery door's gauge (4 Dec 2026, late): a lamp of the same make as Fanale's, laid across the
+     * door: a smoked lens with optic ribs in a black housing, lit from E to the charge. Its light is set by
+     * how much is left, as a dashboard's is: above half, the lamps' warm white; from half to a fifth, amber;
+     * below a fifth, red. The unlit length holds an ember. Charging, light runs along it to the charge.
+     * After dark the lit length glows into the door round it, as the keys do.
+     */
+    private fun gauge(c: Canvas, B: RectF, fs: Float, F: Finish, live: Live) {
         val lv = Power.level
-        val gl = B.left + B.width() * 0.2f; val gr = B.right - B.width() * 0.2f
-        val gh = max(dp(5f), B.height() * 0.1f)
+        val gh = max(dp(9f), B.height() * 0.2f)
         val gy = B.top + B.height() * 0.42f
-        val S = RectF(gl, gy - gh / 2, gr, gy + gh / 2)
-        // the slot: cut into the door, dark above, its lower lip catching the light
-        fill(0xFF0B0C0D.toInt()); c.drawRoundRect(S, gh / 2, gh / 2, p)
-        s.strokeWidth = dp(0.7f); s.color = Color.WHITE.a(0.4f)
-        r.set(S.left, S.top + dp(0.6f), S.right, S.bottom + dp(0.6f)); c.drawRoundRect(r, gh / 2, gh / 2, s)
-        // the pipe, lit to the charge
+        val H = RectF(B.left + B.width() * 0.2f, gy - gh / 2, B.right - B.width() * 0.2f, gy + gh / 2)
+        // the housing, sunk into the door
+        fill(0xFF0B0C0D.toInt()); c.drawRoundRect(H, gh / 2, gh / 2, p)
+        s.strokeWidth = dp(0.7f); s.color = Color.WHITE.a(0.35f)
+        r.set(H.left, H.top + dp(0.6f), H.right, H.bottom + dp(0.6f)); c.drawRoundRect(r, gh / 2, gh / 2, s)
+        val ins = gh * 0.16f
+        val Ln = RectF(H.left + ins, H.top + ins, H.right - ins, H.bottom - ins)
+        val lr = Ln.height() / 2
+        shade(LinearGradient(0f, Ln.top, 0f, Ln.bottom, intArrayOf(0xFF1E1913.toInt(), 0xFF2A2117.toInt(), 0xFF17130F.toInt()), null, Shader.TileMode.CLAMP))
+        c.drawRoundRect(Ln, lr, lr, p); p.shader = null
         if (lv >= 0f) {
-            val ins = gh * 0.28f
-            val P = RectF(S.left + ins, S.top + ins, S.right - ins, S.bottom - ins)
-            val head = P.left + (P.width()) * lv.coerceIn(0.03f, 1f)
-            val low = !Power.charging && lv <= 0.15f
-            val col = if (low) 0xFFFF5A2A.toInt() else 0xFFFFAD33.toInt()
-            // the unlit pipe holds an ember
-            fill(0xFF3A2610.toInt()); c.drawRoundRect(P, P.height() / 2, P.height() / 2, p)
-            c.save(); c.clipRect(P.left, P.top - gh, head, P.bottom + gh)
-            p.setShadowLayer(gh * 0.9f, 0f, 0f, col.a(0.6f)); fill(col); c.drawRoundRect(P, P.height() / 2, P.height() / 2, p); p.clearShadowLayer()
-            c.restore()
-            // its bright head, where the charge stands
-            fill(0xFFFFF3DC.toInt()); c.drawCircle(head, P.centerY(), P.height() * 0.62f, p)
+            val col = when { lv > 0.5f -> 0xFFFFF1D6.toInt(); lv > 0.2f -> 0xFFFFAD33.toInt(); else -> 0xFFFF4A2A.toInt() }
+            val edge = when { lv > 0.5f -> 0xFFFFC870.toInt(); lv > 0.2f -> 0xFFFF9A20.toInt(); else -> 0xFFD8281A.toInt() }
+            val head = Ln.left + Ln.width() * lv.coerceIn(0.04f, 1f)
+            c.save(); path.reset(); path.addRoundRect(Ln, lr, lr, Path.Direction.CW); c.clipPath(path)
+            // the unlit length's ember
+            fill(0xFF3A2610.toInt().a(0.8f)); c.drawRect(head, Ln.top, Ln.right, Ln.bottom, p)
+            // the lit length: bright down its middle, the colour deepening to its edges
+            shade(LinearGradient(0f, Ln.top, 0f, Ln.bottom, intArrayOf(edge, col, edge), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP))
+            c.drawRect(Ln.left, Ln.top, head, Ln.bottom, p); p.shader = null
             if (Power.charging) {
-                // light runs along the pipe to the head
                 val ph = (android.os.SystemClock.uptimeMillis() % 1600L) / 1600f
-                val px = P.left + (head - P.left) * ph
-                p.shader = RadialGradient(px, P.centerY(), gh * 1.6f, Color.WHITE.a(0.85f * (1 - ph * 0.5f)), 0, Shader.TileMode.CLAMP)
-                c.drawCircle(px, P.centerY(), gh * 1.6f, p); p.shader = null
+                val px = Ln.left + (head - Ln.left) * ph
+                shade(RadialGradient(px, Ln.centerY(), gh * 1.4f, Color.WHITE.a(0.8f * (1 - ph * 0.5f)), 0, Shader.TileMode.CLAMP))
+                c.drawRect(Ln.left, Ln.top, head, Ln.bottom, p); p.shader = null
+            }
+            // optic ribs across the lens
+            val step = max(dp(2.2f), gh * 0.22f)
+            var xx = Ln.left + step / 2
+            while (xx < Ln.right) {
+                fill(Color.WHITE.a(if (xx < head) 0.14f else 0.05f)); c.drawRect(xx, Ln.top, xx + dp(0.6f), Ln.bottom, p)
+                xx += step
+            }
+            shade(LinearGradient(0f, Ln.top, 0f, Ln.bottom, intArrayOf(Color.WHITE.a(0.22f), 0, 0), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP))
+            c.drawRect(Ln, p); p.shader = null
+            c.restore()
+            // after dark the lit length glows into the door
+            val dark = live.dark
+            if (dark > 0.01f) {
+                shade(RadialGradient((Ln.left + head) / 2, Ln.centerY(), (head - Ln.left) * 0.7f + gh, edge.a(0.3f * dark), 0, Shader.TileMode.CLAMP))
+                c.drawRect(H.left - gh, H.top - gh, H.right + gh, H.bottom + gh, p); p.shader = null
             }
         }
+        s.strokeWidth = dp(0.8f); s.color = Color.WHITE.a(0.22f); c.drawRoundRect(Ln, lr, lr, s)
         // E and F at its ends
-        engrave(c, "E", S.left - fs * 0.55f, gy + fs * 0.3f, fs * 0.72f, F, Paint.Align.CENTER, 0f)
-        engrave(c, "F", S.right + fs * 0.55f, gy + fs * 0.3f, fs * 0.72f, F, Paint.Align.CENTER, 0f)
+        engrave(c, "E", H.left - fs * 0.6f, gy + fs * 0.3f, fs * 0.72f, F, Paint.Align.CENTER, 0f)
+        engrave(c, "F", H.right + fs * 0.6f, gy + fs * 0.3f, fs * 0.72f, F, Paint.Align.CENTER, 0f)
     }
 
     // ---- the open compartment: the tape in all its glory --------------------------------------------
