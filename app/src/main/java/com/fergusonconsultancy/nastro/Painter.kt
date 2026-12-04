@@ -63,6 +63,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
     var lens: RectF? = null
     /** The window's corner radius; 0 for a pill (half its narrow side). */
     var lensR = 0f
+    /** The lid's polished chamfer, its width (4 Dec 2026); 0 for none. */
+    var chamfer = 0f
     var hold: RectF? = null
     var battery: RectF? = null
     var wheel: RectF? = null
@@ -102,8 +104,9 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          * reels and their packs, as on the WM-10, while the tape behind it is now as big as the lid holds.
          */
         const val WIN_ACROSS = 34f
-        /** The upright cover's window across (4 Dec 2026): wider, a rounded rectangle like the lid. */
-        const val WIN_ACROSS_TALL = 44f
+        /** The upright cover's window (4 Dec 2026): a rounded rectangle like the lid, framed by brushed metal. */
+        const val WIN_ACROSS_TALL = 38f
+        const val WIN_ALONG_TALL = 80f
         const val WIN_ALONG = 80f
         private const val REEL_Y = -2f
 
@@ -225,17 +228,22 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // keeps clear of the lamp bar on the hinge edge. [mm], when given, is the most the open
             // compartment can match (and never more than real size), so the two stay one size.
             // 4 Dec 2026 (late), Mechack: the window follows the lid's own shape, a rectangle with the
-            // bezel's rounded corners instead of a pill, a little wider, so window and lid read as one
-            val across = WIN_ACROSS_TALL
-            k = min(roomH / (CW + 1f), 0.334f * w / (across / 2)).let { if (mm > 0f) min(it, mm) else it }
-            val along = min(CW - 1.5f, roomH / k)
+            // bezel's rounded corners instead of a pill, so window and lid read as one. Later the same day
+            // (from the HTC 10): the lid gets a wide polished chamfer, and the window is shorter and
+            // narrower, leaving brushed metal above and below it, so the player reads wider. The tape stays
+            // its size; the window shows its middle, the shell's ends passing behind the lid.
+            chamfer = 0.024f * w
+            val across = WIN_ACROSS_TALL; val alongMax = WIN_ALONG_TALL
+            k = min(roomH / alongMax, 0.334f * w / (across / 2)).let { if (mm > 0f) min(it, mm) else it }
+            val along = min(alongMax, roomH / k)
             val lcx = ld.centerX(); val lcy = ld.top + topBand + roomH / 2
             val ln = RectF(lcx - across / 2 * k, lcy - along / 2 * k, lcx + across / 2 * k, lcy + along / 2 * k)
             lens = ln
-            lensR = min(ld.width(), ld.height()) * 0.079f * 0.8f
+            lensR = (min(ld.width(), ld.height()) * 0.079f - chamfer).coerceAtLeast(0.02f * w) * 0.9f
             // Fanale (28 Nov 2026): the lamp's housing runs up the lid's hinge edge, the left when folded
             val bw = 0.066f * w
-            val bb = RectF(ld.left + 0.025f * w, ld.top + 0.045f * w, ld.left + 0.025f * w + bw, ld.bottom - 0.045f * w)
+            val bl = ld.left + chamfer + 0.014f * w
+            val bb = RectF(bl, ld.top + 0.045f * w, bl + bw, ld.bottom - 0.045f * w)
             bar = bb
             // the pill sits over the reels, which are 2 mm above the shell's middle
             tx = lcx + REEL_Y * k; ty = lcy
@@ -1465,6 +1473,7 @@ class Painter(ctx: Context) {
             c.drawRect(Ld, p); p.shader = null
             c.restore()
         }
+        if (G.chamfer > 0f) chamferEdge(c, Ld, lr, G.chamfer, F)
         s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.42f); r.set(Ld.left - dp(0.5f), Ld.top - dp(0.5f), Ld.right + dp(0.5f), Ld.bottom + dp(0.5f)); c.drawRoundRect(r, lr, lr, s)
         // the seam's lit edge; on lacquer, a champagne coachline
         s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f); r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s)
@@ -1479,13 +1488,12 @@ class Painter(ctx: Context) {
         if (G.wide || Ln == null) {
             engrave(c, "NASTRO", Ld.centerX(), Ld.bottom - Ld.height() * 0.075f, min(G.u * 0.11f, dp(44f)), F, Paint.Align.CENTER, 0.42f)
         } else {
-            val colL = Ln.right; val colR = Ld.right
-            val cx = (colL + colR) / 2
-            val fw = min(min(G.u * 0.11f, dp(44f)), (colR - colL) * 0.42f)
-            // 4 Dec 2026 (later), Mechack: the face balances better with the wordmark at the top, opposite
-            // the keys, than at the foot beside them
-            c.save(); c.translate(cx - fw * 0.36f, Ld.top + Ld.height() * 0.035f); c.rotate(90f)
-            engrave(c, "NASTRO", 0f, 0f, fw, F, Paint.Align.LEFT, 0.42f); c.restore()
+            // 4 Dec 2026 (evening), Mechack: with the window framed by brushed metal, the wordmark goes across
+            // the band above it, centred on the window, as a maker's name sits above a screen. Upright it
+            // reads as a mark should; on its side it turns with the face, as all the face's print does
+            val bandT = Ld.top + G.chamfer; val bandH = Ln.top - bandT
+            val fw = min(min(G.u * 0.11f, dp(44f)), bandH * 0.42f)
+            engrave(c, "NASTRO", Ln.centerX(), bandT + bandH / 2 + fw * 0.36f, fw, F, Paint.Align.CENTER, 0.42f)
         }
         // 28 Nov 2026: the pill is too narrow to read a card in, so the J-card slides up over the lid
         Deck.tape?.let { tape -> if (live.jcard > 0.001f) {
@@ -1567,6 +1575,40 @@ class Painter(ctx: Context) {
         val u = t.coerceIn(0f, 1f)
         fun ch(sh: Int) = (((a shr sh) and 0xFF) + (((b shr sh) and 0xFF) - ((a shr sh) and 0xFF)) * u).toInt() shl sh
         return ch(24) or ch(16) or ch(8) or ch(0)
+    }
+
+    /**
+     * The lid's chamfer (4 Dec 2026, from the HTC 10): a wide bevel cut round the brushed face and polished
+     * bright, as a diamond-cut edge is. It is lit from the upper left, so its top and hinge sides shine and
+     * the far sides fall darker; the light follows the hand as the phone tilts, and a glint runs along it.
+     * Where it meets the face, a crisp bright cut line, the face's edge just inside it.
+     */
+    private fun chamferEdge(c: Canvas, Ld: RectF, lr: Float, cw: Float, F: Finish) {
+        val In = RectF(Ld.left + cw, Ld.top + cw, Ld.right - cw, Ld.bottom - cw)
+        val ir = max(lr - cw, lr * 0.35f)
+        c.save()
+        path.reset(); path.fillType = Path.FillType.EVEN_ODD
+        path.addRoundRect(Ld, lr, lr, Path.Direction.CW); path.addRoundRect(In, ir, ir, Path.Direction.CW)
+        c.clipPath(path); path.fillType = Path.FillType.WINDING
+        val base = F.lid[0]
+        val hi = lerpColor(base, Color.WHITE, 0.6f); val mid = lerpColor(base, Color.WHITE, 0.22f); val lo = lerpColor(F.lid[1], Color.BLACK, 0.3f)
+        val lx = Light.x * 0.25f; val ly = Light.y * 0.25f
+        shade(LinearGradient(Ld.left + Ld.width() * lx, Ld.top + Ld.height() * ly, Ld.right, Ld.bottom,
+            intArrayOf(hi, mid, lo, mid), floatArrayOf(0f, 0.3f, 0.75f, 1f), Shader.TileMode.CLAMP))
+        c.drawRect(Ld, p); p.shader = null
+        // across the bevel: brighter towards the cut, as a polished facet reflects
+        s.strokeWidth = cw * 0.45f; s.color = Color.WHITE.a(0.18f)
+        r.set(In.left - cw * 0.22f, In.top - cw * 0.22f, In.right + cw * 0.22f, In.bottom + cw * 0.22f)
+        c.drawRoundRect(r, ir + cw * 0.22f, ir + cw * 0.22f, s)
+        // a glint along the top edge, following the tilt
+        val gx = Ld.left + Ld.width() * (0.3f + 0.4f * Light.x.coerceIn(-1f, 1f))
+        shade(RadialGradient(gx, Ld.top + cw * 0.5f, cw * 5f, Color.WHITE.a(0.75f), 0, Shader.TileMode.CLAMP))
+        c.drawCircle(gx, Ld.top + cw * 0.5f, cw * 5f, p); p.shader = null
+        c.restore()
+        // the cut: a bright line, the face's edge a shade darker inside it
+        s.strokeWidth = dp(1.2f); s.color = Color.WHITE.a(0.85f); c.drawRoundRect(In, ir, ir, s)
+        s.strokeWidth = dp(0.7f); s.color = Color.BLACK.a(0.22f)
+        r.set(In.left + dp(1.2f), In.top + dp(1.2f), In.right - dp(1.2f), In.bottom - dp(1.2f)); c.drawRoundRect(r, ir, ir, s)
     }
 
     /** A shader drawn at full strength: the paint's own alpha would otherwise dim it. */
