@@ -259,3 +259,11 @@ Mechack, from a screenshot of the cover on its side. The glass touch keys looked
 **The battery meter.** The folded battery door carries a meter, as portables' battery checks did: a cream scale from E to F with a red zone, behind its own glass. Its needle is a moving coil on a spring, a little under-damped, so it swings to the phone's charge and settles, and it leans as the phone tilts. In a dark room the face is lit from behind. A CHG lamp in the pivot's shroud breathes while charging.
 
 **The tester.** The open AA carries a battery tester, as 90s cells did: two gold dots marked PRESS beside a black thermochromic strip scaled REPLACE, GOOD, FULL. Press the dots (or the strip) and it warms, filling from red through yellow to green up to the charge. Above it, "BATTERY TESTER" gives way to the play time left, rising out of heat-revealed ink (or CHARGING and the charge). Let go, and three seconds later it cools away. The rest of the cell still springs up to open the settings.
+
+## Seventeenth review, 4 Dec (later): the wordmark at the top, clearer lamps, a light-pipe gauge
+
+Mechack, from a recording of the cover upright.
+
+- **The wordmark at the top.** The face balances better with NASTRO at the top of the column beside the window, opposite the keys, still reading down.
+- **Clearer lamps.** The legends on Fanale's lamps were too small, and in ember on dark glass Auto Rev's all but vanished. The lamps are longer, the legends set larger, and off they are printed in warm white on the lens, so both read plainly lit or unlit. Lit, the lens glows warm white with the legend dark on it, as before.
+- **A light-pipe gauge.** The needle meter was interesting but didn't belong on the face: a cream instrument stuck on brushed metal. The charge is now shown in the face's own language. A fine slot is machined across the battery door, as Hold's slot is, with a light pipe in it lit to the phone's charge: the bead bar's amber, its bright head where the charge stands, the rest holding an ember. E and F are engraved at its ends. Charging, light runs along the pipe to the head; nearly flat (15% or less), it turns red. The open AA keeps its tester.
