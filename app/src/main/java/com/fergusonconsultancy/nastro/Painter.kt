@@ -1488,13 +1488,12 @@ class Painter(ctx: Context) {
         if (G.wide || Ln == null) {
             engrave(c, "NASTRO", Ld.centerX(), Ld.bottom - Ld.height() * 0.075f, min(G.u * 0.11f, dp(44f)), F, Paint.Align.CENTER, 0.42f)
         } else {
-            val colL = Ln.right; val colR = Ld.right - G.chamfer
-            val cx = (colL + colR) / 2
-            val fw = min(min(G.u * 0.11f, dp(44f)), (colR - colL) * 0.42f)
-            // 4 Dec 2026 (later), Mechack: the face balances better with the wordmark at the top, opposite
-            // the keys, than at the foot beside them
-            c.save(); c.translate(cx - fw * 0.36f, Ld.top + G.chamfer + Ld.height() * 0.03f); c.rotate(90f)
-            engrave(c, "NASTRO", 0f, 0f, fw, F, Paint.Align.LEFT, 0.42f); c.restore()
+            // 4 Dec 2026 (evening), Mechack: with the window framed by brushed metal, the wordmark goes across
+            // the band above it, centred on the window, as a maker's name sits above a screen. Upright it
+            // reads as a mark should; on its side it turns with the face, as all the face's print does
+            val bandT = Ld.top + G.chamfer; val bandH = Ln.top - bandT
+            val fw = min(min(G.u * 0.11f, dp(44f)), bandH * 0.42f)
+            engrave(c, "NASTRO", Ln.centerX(), bandT + bandH / 2 + fw * 0.36f, fw, F, Paint.Align.CENTER, 0.42f)
         }
         // 28 Nov 2026: the pill is too narrow to read a card in, so the J-card slides up over the lid
         Deck.tape?.let { tape -> if (live.jcard > 0.001f) {
