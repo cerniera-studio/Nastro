@@ -128,6 +128,19 @@ else
   fi
 fi
 timeout 20 adb shell am force-stop $PKG
+
+# ---- 4. Pictures for the studio's site: the Walkman open on the main screen, full screen, with a
+# tape in, and the cover at rest (check 1 keeps the cover playing). Nothing here fails the run.
+adb shell wm density 280; adb shell wm size 1503x1568; sleep 3
+timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+sleep 8
+timeout 20 adb exec-out screencap -p > showcase-main-open.png && note "Showcase: the main screen photographed"
+timeout 20 adb shell am force-stop $PKG
+adb shell wm density 320; adb shell wm size 823x1920; sleep 3
+timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity >/dev/null
+sleep 6
+timeout 20 adb exec-out screencap -p > showcase-cover-still.png && note "Showcase: the cover photographed"
+timeout 20 adb shell am force-stop $PKG
 timeout 20 adb shell wm size reset; timeout 20 adb shell wm density reset
 
 { echo "logcat after the windows test"; timeout 60 adb logcat -d; } > app-log-windows.txt
