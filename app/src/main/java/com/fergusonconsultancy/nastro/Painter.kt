@@ -239,7 +239,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // 4 Dec 2026, Mechack: Mega Bass and Auto Rev looked out of place beside the keys. They are lamps
             // at Fanale's two ends now, as an Alfa's rear cluster carries its indicators at the ends of its
             // light, and the bead bar is shortened between them
-            val kl = bw * 4.4f
+            val kl = bw * 5f
             legends = listOf(
                 Legend("megaBass", "MEGA BASS", bb.left, bb.top, bw, kl),
                 Legend("autoRev", "AUTO REV", bb.left, bb.bottom - kl, bw, kl),
@@ -934,8 +934,6 @@ class Painter(ctx: Context) {
         var jcard: Float = 0f,
         /** Hold's slide, where the finger has it (3 Dec 2026): 0 off, 1 on. */
         var holdPos: Float = 0f,
-        /** The battery meter's needle, in radians from upright (4 Dec 2026). */
-        var needle: Float = -0.73f,
         /** The AA's tester strip, how warm: 0 cold, 1 fully warmed by a finger (4 Dec 2026). */
         var tester: Float = 0f,
     )
@@ -1472,8 +1470,10 @@ class Painter(ctx: Context) {
             val colL = Ln.right; val colR = Ld.right
             val cx = (colL + colR) / 2
             val fw = min(min(G.u * 0.11f, dp(44f)), (colR - colL) * 0.42f)
-            c.save(); c.translate(cx - fw * 0.36f, Ld.bottom - Ld.height() * 0.035f); c.rotate(90f)
-            engrave(c, "NASTRO", 0f, 0f, fw, F, Paint.Align.RIGHT, 0.42f); c.restore()
+            // 4 Dec 2026 (later), Mechack: the face balances better with the wordmark at the top, opposite
+            // the keys, than at the foot beside them
+            c.save(); c.translate(cx - fw * 0.36f, Ld.top + Ld.height() * 0.035f); c.rotate(90f)
+            engrave(c, "NASTRO", 0f, 0f, fw, F, Paint.Align.LEFT, 0.42f); c.restore()
         }
         // 28 Nov 2026: the pill is too narrow to read a card in, so the J-card slides up over the lid
         Deck.tape?.let { tape -> if (live.jcard > 0.001f) {
@@ -1593,13 +1593,15 @@ class Painter(ctx: Context) {
             c.drawRoundRect(Ln, lr, lr, p); p.shader = null
         }
         // the legend on the reflector, reading down the bar
-        val fs = bw * 0.34f
-        t.typeface = printS; t.letterSpacing = 0.18f; t.textSize = 48f
+        // 4 Dec 2026 (later), Mechack: the legends were hard to read, Auto Rev's especially. Set larger,
+        // and off they are printed in warm white on the dark lens, so both read plainly lit or unlit
+        val fs = bw * 0.5f
+        t.typeface = printS; t.letterSpacing = 0.14f; t.textSize = 48f
         val tw = t.measureText(T.text) * fs / 48f; t.letterSpacing = 0f
-        val f2 = if (tw > Ln.height() * 0.8f) fs * Ln.height() * 0.8f / tw else fs
-        val ink = if (on) 0xFF2A1A08.toInt() else 0xFF6B4516.toInt().let { base -> if (prox > 0.01f) lerpColor(base, 0xFFFFC870.toInt(), prox * 0.6f) else base }
+        val f2 = if (tw > Ln.height() * 0.84f) fs * Ln.height() * 0.84f / tw else fs
+        val ink = if (on) 0xFF2A1A08.toInt() else lerpColor(0xFFD9C3A0.toInt(), 0xFFFFE2B0.toInt(), prox)
         c.save(); c.translate(Ln.centerX() - f2 * 0.36f, Ln.centerY()); c.rotate(90f)
-        print(c, T.text, 0f, 0f, f2, ink, true, Paint.Align.CENTER, f2 * 0.18f); c.restore()
+        print(c, T.text, 0f, 0f, f2, ink, true, Paint.Align.CENTER, f2 * 0.14f); c.restore()
         // optic ribs moulded across the lens, catching the light
         c.save(); path.reset(); path.addRoundRect(Ln, lr, lr, Path.Direction.CW); c.clipPath(path)
         val step = max(dp(2.2f), bw * 0.09f)
@@ -1863,83 +1865,51 @@ class Painter(ctx: Context) {
         val B = G.battery ?: return
         s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.35f); c.drawRoundRect(B, B.height() * 0.18f, B.height() * 0.18f, s)
         s.strokeWidth = dp(0.6f); s.color = Color.WHITE.a(0.45f); r.set(B.left + dp(0.6f), B.top + dp(0.6f), B.right - dp(0.6f), B.bottom - dp(0.6f)); c.drawRoundRect(r, B.height() * 0.18f, B.height() * 0.18f, s)
-        // 4 Dec 2026, Mechack: the charge beads felt lazy. A portable's battery check was a meter: a needle
-        // on a cream scale, E to F with a red zone, behind its own glass. This one reads the phone's charge.
-        // Its needle is a moving coil, damped but not dead: it swings to its reading and settles, and it
-        // sways a little as the phone tilts, as a real needle does. In a dark room its face is lit from behind.
-        val wideDoor = B.width() > B.height() * 1.6f
-        val M = if (wideDoor) RectF(B.left + B.width() * 0.06f, B.top + B.height() * 0.14f, B.left + B.width() * 0.64f, B.bottom - B.height() * 0.14f)
-                else RectF(B.left + B.width() * 0.12f, B.top + B.height() * 0.1f, B.right - B.width() * 0.12f, B.top + B.height() * 0.62f)
-        meter(c, M, live)
-        if (wideDoor) {
-            val rx = (M.right + B.right) / 2
-            for (i in 0 until 3) {
-                val yy = B.top + B.height() * (0.2f + i * 0.1f)
-                fill(Color.BLACK.a(0.22f)); c.drawRect(M.right + B.width() * 0.07f, yy, B.right - B.width() * 0.07f, yy + dp(0.8f), p)
-                fill(Color.WHITE.a(0.35f)); c.drawRect(M.right + B.width() * 0.07f, yy + dp(0.8f), B.right - B.width() * 0.07f, yy + dp(1.3f), p)
-            }
-            engrave(c, "1.2V", rx, B.top + B.height() * 0.66f, fs * 0.82f, F, Paint.Align.CENTER, 0.12f)
-            engrave(c, "NI-MH", rx, B.top + B.height() * 0.86f, fs * 0.82f, F, Paint.Align.CENTER, 0.12f)
-        } else engrave(c, "1.2V NI-MH", B.centerX(), B.top + B.height() * 0.86f, fs * 0.82f, F, Paint.Align.CENTER, 0.12f)
+        // 4 Dec 2026 (later), Mechack: the needle meter was interesting but didn't belong on the face. The
+        // charge is shown in the face's own language now: a fine slot machined across the door, as Hold's
+        // slot is, with a light pipe in it lit to the charge, the bead bar's amber with its bright head. E
+        // and F are engraved at its ends. Charging, light runs along it to the head; nearly flat, it
+        // turns red.
+        gauge(c, B, fs, F)
+        engrave(c, "1.2V NI-MH", B.centerX(), B.top + B.height() * 0.86f, fs * 0.82f, F, Paint.Align.CENTER, 0.12f)
     }
 
-    /** The battery meter in its window [M]: scale, needle, its shroud and charge lamp, the glass. */
-    private fun meter(c: Canvas, M: RectF, live: Live) {
-        val mr = min(M.width(), M.height()) * 0.16f
-        // the window sunk into the door
-        fill(Color.BLACK.a(0.55f)); r.set(M.left - dp(1.2f), M.top - dp(1.2f), M.right + dp(1.2f), M.bottom + dp(1.2f)); c.drawRoundRect(r, mr + dp(1.2f), mr + dp(1.2f), p)
-        c.save(); path.reset(); path.addRoundRect(M, mr, mr, Path.Direction.CW); c.clipPath(path)
-        // the face: cream card, warmer and lit from behind as the room darkens
-        val back = live.dark
-        p.shader = RadialGradient(M.centerX(), M.top + M.height() * 0.35f, M.width() * 0.75f,
-            intArrayOf(lerpColor(0xFFF3EAD0.toInt(), 0xFFFFE0A0.toInt(), back), lerpColor(0xFFD9CCAA.toInt(), 0xFFE8B866.toInt(), back)), null, Shader.TileMode.CLAMP)
-        c.drawRect(M, p); p.shader = null
-        // the scale, an arc about a pivot below the window
-        val pvx = M.centerX(); val pvy = M.bottom + M.height() * 0.32f
-        val R = (pvy - M.top) - M.height() * 0.2f
-        val a0 = -0.73f; val a1 = 0.73f
-        fun at(a: Float, rr: Float) = floatArrayOf(pvx + rr * sin(a), pvy - rr * cos(a))
-        // red zone: the last fifth
-        s.strokeWidth = M.height() * 0.07f; s.color = 0xFFC8321E.toInt(); s.strokeCap = Paint.Cap.BUTT
-        r.set(pvx - R * 0.96f, pvy - R * 0.96f, pvx + R * 0.96f, pvy + R * 0.96f)
-        c.drawArc(r, -90f + Math.toDegrees(a0.toDouble()).toFloat(), Math.toDegrees(((a1 - a0) * 0.2f).toDouble()).toFloat(), false, s)
-        s.strokeWidth = dp(0.8f); s.color = 0xFF2A2622.toInt()
-        r.set(pvx - R, pvy - R, pvx + R, pvy + R)
-        c.drawArc(r, -90f + Math.toDegrees(a0.toDouble()).toFloat(), Math.toDegrees((a1 - a0).toDouble()).toFloat(), false, s)
-        for (i in 0..10) {
-            val a = a0 + (a1 - a0) * i / 10f
-            val major = i % 5 == 0
-            val p0 = at(a, R); val p1 = at(a, R + M.height() * (if (major) 0.13f else 0.07f))
-            s.strokeWidth = if (major) dp(1f) else dp(0.6f); c.drawLine(p0[0], p0[1], p1[0], p1[1], s)
+    /** The battery door's gauge: a slot across [B] with a light pipe lit to the phone's charge. */
+    private fun gauge(c: Canvas, B: RectF, fs: Float, F: Finish) {
+        val lv = Power.level
+        val gl = B.left + B.width() * 0.2f; val gr = B.right - B.width() * 0.2f
+        val gh = max(dp(5f), B.height() * 0.1f)
+        val gy = B.top + B.height() * 0.42f
+        val S = RectF(gl, gy - gh / 2, gr, gy + gh / 2)
+        // the slot: cut into the door, dark above, its lower lip catching the light
+        fill(0xFF0B0C0D.toInt()); c.drawRoundRect(S, gh / 2, gh / 2, p)
+        s.strokeWidth = dp(0.7f); s.color = Color.WHITE.a(0.4f)
+        r.set(S.left, S.top + dp(0.6f), S.right, S.bottom + dp(0.6f)); c.drawRoundRect(r, gh / 2, gh / 2, s)
+        // the pipe, lit to the charge
+        if (lv >= 0f) {
+            val ins = gh * 0.28f
+            val P = RectF(S.left + ins, S.top + ins, S.right - ins, S.bottom - ins)
+            val head = P.left + (P.width()) * lv.coerceIn(0.03f, 1f)
+            val low = !Power.charging && lv <= 0.15f
+            val col = if (low) 0xFFFF5A2A.toInt() else 0xFFFFAD33.toInt()
+            // the unlit pipe holds an ember
+            fill(0xFF3A2610.toInt()); c.drawRoundRect(P, P.height() / 2, P.height() / 2, p)
+            c.save(); c.clipRect(P.left, P.top - gh, head, P.bottom + gh)
+            p.setShadowLayer(gh * 0.9f, 0f, 0f, col.a(0.6f)); fill(col); c.drawRoundRect(P, P.height() / 2, P.height() / 2, p); p.clearShadowLayer()
+            c.restore()
+            // its bright head, where the charge stands
+            fill(0xFFFFF3DC.toInt()); c.drawCircle(head, P.centerY(), P.height() * 0.62f, p)
+            if (Power.charging) {
+                // light runs along the pipe to the head
+                val ph = (android.os.SystemClock.uptimeMillis() % 1600L) / 1600f
+                val px = P.left + (head - P.left) * ph
+                p.shader = RadialGradient(px, P.centerY(), gh * 1.6f, Color.WHITE.a(0.85f * (1 - ph * 0.5f)), 0, Shader.TileMode.CLAMP)
+                c.drawCircle(px, P.centerY(), gh * 1.6f, p); p.shader = null
+            }
         }
-        val ls = M.height() * 0.15f
-        val pe = at(a0, R + M.height() * 0.24f); val pf = at(a1, R + M.height() * 0.24f)
-        print(c, "E", pe[0], pe[1] + ls * 0.35f, ls, 0xFFC8321E.toInt(), true, Paint.Align.CENTER, 0f)
-        print(c, "F", pf[0], pf[1] + ls * 0.35f, ls, 0xFF2A2622.toInt(), true, Paint.Align.CENTER, 0f)
-        print(c, "BATT", pvx, M.top + M.height() * 0.62f, ls * 0.8f, 0xFF2A2622.toInt().a(0.8f), true, Paint.Align.CENTER, ls * 0.12f)
-        // the needle, standing off the face: its shadow falls away from the light
-        val a = live.needle
-        val tip = at(a, R + M.height() * 0.1f)
-        s.strokeCap = Paint.Cap.ROUND
-        s.strokeWidth = dp(1.1f); s.color = Color.BLACK.a(0.22f)
-        c.drawLine(pvx + dp(1.5f), pvy + dp(1.5f), tip[0] + dp(1.5f), tip[1] + dp(1.5f), s)
-        s.strokeWidth = dp(1f); s.color = if (Power.level in 0f..0.2f) 0xFFB0281A.toInt() else 0xFF1C1A18.toInt()
-        c.drawLine(pvx, pvy, tip[0], tip[1], s)
-        s.strokeCap = Paint.Cap.BUTT
-        // the shroud over the pivot, with the charge lamp in it
-        val sh = M.bottom - M.height() * 0.24f
-        p.shader = LinearGradient(0f, sh, 0f, M.bottom, 0xFF2B2B2C.toInt(), 0xFF111112.toInt(), Shader.TileMode.CLAMP)
-        c.drawRect(M.left, sh, M.right, M.bottom, p); p.shader = null
-        fill(Color.WHITE.a(0.18f)); c.drawRect(M.left, sh, M.right, sh + dp(0.6f), p)
-        val lr = M.height() * 0.05f; val lx = M.right - M.width() * 0.1f; val ly = (sh + M.bottom) / 2
-        val breath = 0.5f + 0.5f * sin(android.os.SystemClock.uptimeMillis() / 1600.0 * 2 * PI).toFloat()
-        fill(0xFF3A1A10.toInt()); c.drawCircle(lx, ly, lr, p)
-        if (Power.charging) { p.setShadowLayer(lr * 3f, 0f, 0f, 0xFFFF5A2A.toInt().a(0.8f * breath)); fill(0xFFFF6A3A.toInt().a(0.4f + 0.6f * breath)); c.drawCircle(lx, ly, lr, p); p.clearShadowLayer() }
-        print(c, "CHG", lx - lr * 2f, ly + lr * 0.9f, lr * 2.4f, Color.WHITE.a(0.45f), true, Paint.Align.RIGHT, lr * 0.3f)
-        // the glass: a sheen across its top, and its edge
-        p.shader = LinearGradient(0f, M.top, 0f, M.centerY(), Color.WHITE.a(0.35f), 0, Shader.TileMode.CLAMP); c.drawRect(M, p); p.shader = null
-        c.restore()
-        s.strokeWidth = dp(0.8f); s.color = Color.WHITE.a(0.4f); c.drawRoundRect(M, mr, mr, s)
+        // E and F at its ends
+        engrave(c, "E", S.left - fs * 0.55f, gy + fs * 0.3f, fs * 0.72f, F, Paint.Align.CENTER, 0f)
+        engrave(c, "F", S.right + fs * 0.55f, gy + fs * 0.3f, fs * 0.72f, F, Paint.Align.CENTER, 0f)
     }
 
     // ---- the open compartment: the tape in all its glory --------------------------------------------

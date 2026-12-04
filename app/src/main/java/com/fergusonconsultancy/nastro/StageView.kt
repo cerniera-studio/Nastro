@@ -158,30 +158,18 @@ class StageView(ctx: Context) : View(ctx) {
         live.holdSink = holdNow; live.invite = inviteNow; live.sideEnd = endNow
     }
     private val keysSettling get() = abs((if (Deck.hold) 1f else 0f) - holdNow) > 0.004f || inviteNow > 0.01f || endNow > 0.01f || live.dark > 0.01f || holdSettling || meterSettling ||
-        // the meter's charge lamp breathes while charging
+        // the gauge's light runs along its pipe while charging
         (!open && Power.charging)
 
-    // ---- the battery meter and the cell's tester (4 Dec 2026) -----------------------------------------
-    // The meter's needle is a moving coil: a spring, a little under-damped, so it swings to the charge and
-    // settles; the phone's tilt leans on it. The tester warms while a finger is on its dots (and a moment
-    // after), holds three seconds, then cools.
-    private var needleA = -0.73f; private var needleV = 0f
+    // ---- the cell's tester (4 Dec 2026) -------------------------------------------------------------
+    // The tester warms while a finger is on its dots (and a moment after), holds three seconds, then cools.
     private var testerHeld = false; private var testerUpAt = 0L; private var testerHeat = 0f
     private fun meterState(dt0: Float, now: Long) {
-        val target = -0.73f + 1.46f * Power.level.coerceIn(0f, 1f) + Light.x * 0.1f
-        var left = dt0.coerceAtMost(0.25f)
-        while (left > 0f) {
-            val dt = min(left, 0.008f); left -= dt
-            val w0 = 9f; val z = 0.42f
-            needleV += (w0 * w0 * (target - needleA) - 2 * z * w0 * needleV) * dt
-            needleA += needleV * dt
-        }
-        live.needle = needleA
         val warming = testerHeld || (testerHeat in 0.001f..0.999f && now - testerUpAt < 3000)
         testerHeat = if (warming) min(1f, testerHeat + dt0 / 0.9f) else if (now - testerUpAt >= 3000) max(0f, testerHeat - dt0 / 2.5f) else testerHeat
         live.tester = testerHeat
     }
-    private val meterSettling get() = abs(needleV) > 0.003f || testerHeld || testerHeat > 0f
+    private val meterSettling get() = testerHeld || testerHeat > 0f
     /** Is ([x], [y]) on the tester's dots or strip, the right half of the cell's label? */
     private fun onTester(G: PlayerGeom, B: RectF, x: Float, y: Float): Boolean {
         val k = G.k
