@@ -245,3 +245,17 @@ Mechack, from screenshots of both screens and Gemini's view that the open tape i
 **Touch keys.** Mega Bass and Auto Rev gave no sign they could be touched. They are touch keys now, as a 00s player's were: a pad of smoked glass flush in a polished ring, the legend lit from behind, a light bar that glows while the function is on, and a tick under the finger. They still wake as the finger nears, and Auto Rev's bar pulses in a side's last 20 seconds.
 
 **Hold slides.** The knob follows the finger along its slot, with a tick at the detent. Let go past half way and it latches; short of it, it springs back. A tap only nudges it a little way and back, to show it slides. The orange is painted on the slot's floor and shows as the knob uncovers it.
+
+## Sixteenth review, 4 Dec: lamps at Fanale's ends, a battery meter, a tester, the print put right
+
+Mechack, from a screenshot of the cover on its side. The glass touch keys looked out of place beside the keys and behaved inconsistently (Auto Rev's went black, Mega Bass's didn't). The charge beads and the e-paper panel felt lazy, without the detail found elsewhere. Something about the battery didn't look right. NASTRO was upside down, and AUTO REVERSE printed on the lid repeated the Auto Rev key. He chose the first of two layouts (the other put the side's progress into play's ring) and the first of three battery ideas.
+
+**Lamps at Fanale's ends.** Mega Bass and Auto Rev are lamps at the two ends of Fanale's housing, as an Alfa rear cluster carries its indicators at the ends of its light. The bead bar is shortened between them, and the side still runs bottom to top. Each lamp is a smoked lens moulded with fine optic ribs, its legend on the reflector behind, reading down the bar. Off, the legend holds an ember, as the unlit beads do. On, it lights warm white through the ribs. A nearing finger brightens it, and Auto Rev pulses in a side's last seconds. One function draws both, so they always behave alike. The glass pads remain only where the face has no Fanale (split windows and the tabletop panel).
+
+**The print.** AUTO REVERSE has gone from the lid. NASTRO reads down the face, as a book's spine does, so it is the right way up with the phone on its side.
+
+**What didn't look right: the print itself.** The tape's and the cell's print is set in millimetres, 2 to 4 units high, on a canvas scaled up many times. Laid out at that size, thin glyphs collapsed and spacing broke: "1.2V" printed as "12V", "POSITION" as "POSITDN", "WINDOW" as "WNDOW". The font was complete. Small text is now laid out at a proper size and scaled down.
+
+**The battery meter.** The folded battery door carries a meter, as portables' battery checks did: a cream scale from E to F with a red zone, behind its own glass. Its needle is a moving coil on a spring, a little under-damped, so it swings to the phone's charge and settles, and it leans as the phone tilts. In a dark room the face is lit from behind. A CHG lamp in the pivot's shroud breathes while charging.
+
+**The tester.** The open AA carries a battery tester, as 90s cells did: two gold dots marked PRESS beside a black thermochromic strip scaled REPLACE, GOOD, FULL. Press the dots (or the strip) and it warms, filling from red through yellow to green up to the charge. Above it, "BATTERY TESTER" gives way to the play time left, rising out of heat-revealed ink (or CHARGING and the charge). Let go, and three seconds later it cools away. The rest of the cell still springs up to open the settings.
