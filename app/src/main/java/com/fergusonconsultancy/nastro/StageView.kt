@@ -157,9 +157,37 @@ class StageView(ctx: Context) : View(ctx) {
         endNow += ((if (ending) (1 - left / 20.0).toFloat().coerceIn(0.35f, 1f) else 0f) - endNow) * (1 - exp(-dt / 0.4f))
         live.holdSink = holdNow; live.invite = inviteNow; live.sideEnd = endNow
     }
-    private val keysSettling get() = abs((if (Deck.hold) 1f else 0f) - holdNow) > 0.004f || inviteNow > 0.01f || endNow > 0.01f || live.dark > 0.01f || holdSettling ||
-        // the cover door's charge beads breathe while charging, or nearly flat
-        (!open && (Power.charging || Power.level in 0f..0.1f))
+    private val keysSettling get() = abs((if (Deck.hold) 1f else 0f) - holdNow) > 0.004f || inviteNow > 0.01f || endNow > 0.01f || live.dark > 0.01f || holdSettling || meterSettling ||
+        // the meter's charge lamp breathes while charging
+        (!open && Power.charging)
+
+    // ---- the battery meter and the cell's tester (4 Dec 2026) -----------------------------------------
+    // The meter's needle is a moving coil: a spring, a little under-damped, so it swings to the charge and
+    // settles; the phone's tilt leans on it. The tester warms while a finger is on its dots (and a moment
+    // after), holds three seconds, then cools.
+    private var needleA = -0.73f; private var needleV = 0f
+    private var testerHeld = false; private var testerUpAt = 0L; private var testerHeat = 0f
+    private fun meterState(dt0: Float, now: Long) {
+        val target = -0.73f + 1.46f * Power.level.coerceIn(0f, 1f) + Light.x * 0.1f
+        var left = dt0.coerceAtMost(0.25f)
+        while (left > 0f) {
+            val dt = min(left, 0.008f); left -= dt
+            val w0 = 9f; val z = 0.42f
+            needleV += (w0 * w0 * (target - needleA) - 2 * z * w0 * needleV) * dt
+            needleA += needleV * dt
+        }
+        live.needle = needleA
+        val warming = testerHeld || (testerHeat in 0.001f..0.999f && now - testerUpAt < 3000)
+        testerHeat = if (warming) min(1f, testerHeat + dt0 / 0.9f) else if (now - testerUpAt >= 3000) max(0f, testerHeat - dt0 / 2.5f) else testerHeat
+        live.tester = testerHeat
+    }
+    private val meterSettling get() = abs(needleV) > 0.003f || testerHeld || testerHeat > 0f
+    /** Is ([x], [y]) on the tester's dots or strip, the right half of the cell's label? */
+    private fun onTester(G: PlayerGeom, B: RectF, x: Float, y: Float): Boolean {
+        val k = G.k
+        val (mx, my) = if (!G.wide) (x - B.centerX()) / k to (y - B.centerY()) / k else (y - B.centerY()) / k to -(x - B.centerX()) / k
+        return mx in -0.5f..22.5f && my in -6.4f..6.4f
+    }
 
     // ---- Hold, a slide (3 Dec 2026) -----------------------------------------------------------------
     // Mechack: Hold was tapped, but a real one slides. The knob follows the finger along its slot with a
@@ -517,7 +545,7 @@ class StageView(ctx: Context) : View(ctx) {
         if (glyphDone || orderNow != orderTarget) orderNow += (orderTarget - orderNow) * (1 - exp(-dt / 0.12f))
         if (abs(orderTarget - orderNow) < 0.003f) orderNow = orderTarget
         live.glyph = glyphNow; live.order = orderNow
-        keyState(dt); roomLight(dt); holdState(dt, now)
+        keyState(dt); roomLight(dt); holdState(dt, now); meterState(dt, now)
         // the J-card: up briskly, away a touch slower; folding or opening puts it away
         if (open || view > 0.5f) cardShown = false
         val cardTarget = if (cardShown) 1f else 0f
@@ -843,6 +871,10 @@ class StageView(ctx: Context) : View(ctx) {
                     holdDrag = floatArrayOf(x, holdPos, 0f); parent?.requestDisallowInterceptTouchEvent(true); return true
                 } }
                 (if (panelUp) C.battery else G.battery)?.let { if (it.near(x, y, dp(4f))) {
+                    if (open && !panelUp && G.cell != null && onTester(G, G.cell!!, x, y)) {
+                        // 4 Dec 2026: the cell's tester: a finger on its dots warms the strip
+                        testerHeld = true; haptic(HapticFeedbackConstants.VIRTUAL_KEY); invalidate(); return true
+                    }
                     if (open && !panelUp) {
                         // the AA springs up out of its bay on its coil; the settings are under it
                         cellPopAt = SystemClock.uptimeMillis(); Sfx.play(Sfx.S.WIND_KEY, 0.45f); haptic(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -941,6 +973,7 @@ class StageView(ctx: Context) : View(ctx) {
                 downSlot = null
                 if (indexing) { indexing = false; railTouchedAt = SystemClock.uptimeMillis(); invalidate(); return true }
                 if (wheelFrom != null) { wheelFrom = null; invalidate(); return true }
+                if (testerHeld) { testerHeld = false; testerUpAt = SystemClock.uptimeMillis(); invalidate(); return true }
                 holdDrag?.let { d ->
                     holdDrag = null
                     val want = holdPos > 0.5f
@@ -990,7 +1023,8 @@ class StageView(ctx: Context) : View(ctx) {
     private fun wakeLegends(G: PlayerGeom, x: Float, y: Float) {
         // Giulietta: the printed switches brighten as the finger reaches towards them
         for (T in G.legends) {
-            val d = hypot(x - (T.x + T.w / 2), y - T.y)
+            val P = painter.legendPad(G, T)
+            val d = hypot(x - P.centerX(), y - P.centerY())
             val reach = dp(110f)
             if (d < reach) proximity[T.id] = max(proximity[T.id] ?: 0f, 1 - d / reach)
         }
