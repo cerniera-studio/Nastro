@@ -1462,7 +1462,6 @@ class Painter(ctx: Context) {
         lens(c, G, detail, live.lifting)
         G.bar?.let { fanale(c, G, it, detail, live) }
 
-        val fs = max(dp(9f), G.u * 0.034f)
         val Ln = G.lens
         // 4 Dec 2026, Mechack: AUTO REVERSE printed on the lid said again what the Auto Rev key says, so
         // it has gone. Upright, the wordmark stands in the column beside the window and reads down the
