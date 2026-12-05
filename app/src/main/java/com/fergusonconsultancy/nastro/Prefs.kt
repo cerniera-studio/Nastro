@@ -25,7 +25,7 @@ object Prefs {
         e.apply(); changed()
     }
 
-    /** visconti (the default) is the Alfa green; blue and grey were the WM-EX610's own; graphite and rosso are ours. */
+    /** visconti (the default) is the Alfa green; blue and grey were the WM-EX610's own; graphite, rosso and ocra are ours. */
     var finish: String get() = s("finish", "visconti"); set(v) = put("finish", v)
     var sounds: Boolean get() = b("sounds", true); set(v) = put("sounds", v)
     var hiss: Boolean get() = b("hiss", false); set(v) = put("hiss", v)

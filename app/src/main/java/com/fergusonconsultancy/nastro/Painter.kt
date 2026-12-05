@@ -105,7 +105,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          */
         const val WIN_ACROSS = 34f
         /** The upright cover's window (4 Dec 2026): a rounded rectangle like the lid, framed by brushed metal. */
-        const val WIN_ACROSS_TALL = 34f
+        const val WIN_ACROSS_TALL = 24f
         const val WIN_ALONG_TALL = 80f
         const val WIN_ALONG = 80f
         private const val REEL_Y = -2f
@@ -971,7 +971,7 @@ class Painter(ctx: Context) {
     /**
      * Visconti is the default: Alfa Romeo's green as the Fold apps use it (an approximation; Alfa
      * publishes no value), as brushed anodised metal with champagne engraving, keys and coachline.
-     * Light blue and grey were the WM-EX610's own; graphite and rosso are ours.
+     * Light blue and grey were the WM-EX610's own; graphite, rosso and ocra (Alfa's ochre, 5 Dec 2026) are ours.
      * [aniso]: the brushing stretches the highlight into a streak across the grooves.
      */
     class Finish(val stops: IntArray, val lid: IntArray, val key: IntArray, val ink: Int, val deep: Int, val chan: Int,
@@ -990,6 +990,11 @@ class Painter(ctx: Context) {
             intArrayOf(col(0xFFF0F2F4), col(0xFF9EA5AD)), col(0xB8282E36), col(0x591E242C), col(0xFF7C838C)),
         "graphite" to Finish(intArrayOf(col(0xFF61676F), col(0xFF41474E), col(0xFF2A2E33)), intArrayOf(col(0xFF6A7078), col(0xFF474D54)),
             intArrayOf(col(0xFF8A9097), col(0xFF3E444B)), col(0xB8EBEFF3), col(0x80000000), col(0xFF25292E), true, col(0xD9EBEFF3)),
+        // 5 Dec 2026, Mechack: Alfa Romeo's ochre (Ocra GT Junior), for its richness: deep brushed ochre-gold
+        // with dark keys, as those cars wear black wheels against it (colour values approximate)
+        "ocra" to Finish(intArrayOf(col(0xFFDDA637), col(0xFFAB771C), col(0xFF5A3A09)), intArrayOf(col(0xFFE4B144), col(0xFFB07D21)),
+            intArrayOf(col(0xFF4A443D), col(0xFF15130F)), col(0xE0F6E7C4), col(0x8C2A1700), col(0xFF4A2F07), true, col(0xE6F2E3C2), false,
+            intArrayOf(col(0xFF3E2C10), col(0xFF1A1206)), aniso = true),
         "rosso" to Finish(intArrayOf(col(0xFFD2363E), col(0xFFA8141E), col(0xFF6E0A12)), intArrayOf(col(0xFFDC4048), col(0xFFB01A24)),
             intArrayOf(col(0xFFE9E4DC), col(0xFFA49C90)), col(0xCCFFF4E8), col(0x80320006), col(0xFF5E0910), true),
     )

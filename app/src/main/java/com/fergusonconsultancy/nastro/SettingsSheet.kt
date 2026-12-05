@@ -90,25 +90,41 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
         row("Tape hiss", "A faint ferric hiss under the music.", choice(listOf("Off" to false, "Subtle" to true), { Prefs.hiss }) { Prefs.hiss = it })
         row("Shelf order", "Artist and album have an A–Z index in the door's edge.", choice(listOf("Artist" to "artist", "Album" to "album", "Newest" to "newest"), { Prefs.order }) { if (it != Prefs.order) { Prefs.order = it; shelfChanged() } })
         row("Singles tapes", "An artist's singles share one tape.", choice(listOf("On" to true, "Off" to false), { Prefs.singles }) { if (it != Prefs.singles) { Prefs.singles = it; shelfChanged() } })
-        row("Finish", "Brushed Visconti, the Alfa green. Light blue and grey were the WM-EX610's own.", finishRow())
+        val finishSub = row("Finish", finishLine(), finishRow())
+        refreshers += { finishSub.text = finishLine() }
         row("Concentrato", "The deck empties as the tape winds faster.", choice(listOf("On" to true, "Off" to false), { Prefs.concentrato }) { Prefs.concentrato = it })
         row("Door swing on unfolding", "Turn off if it doubles up with Fold Motion.", choice(listOf("On" to true, "Off" to false), { Prefs.doorSwing }) { Prefs.doorSwing = it })
         row("Mechanism sounds", "Keys, door, tape seating, the motor winding.", choice(listOf("On" to true, "Off" to false), { Prefs.sounds }) { Prefs.sounds = it })
         row("Haptics", "A click under every key.", choice(listOf("On" to true, "Off" to false), { Prefs.haptics }) { Prefs.haptics = it })
     }
 
-    private fun row(title: String, sub: String, control: View) {
+    private fun row(title: String, sub: String, control: View): TextView {
         val r = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(13), 0, dp(13))
         }
         val lab = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         lab.addView(text(title, 15f, INK, ui))
-        lab.addView(text(sub, 12.5f, MUTED, ui).apply { setPadding(0, dp(3), dp(10), 0); setLineSpacing(0f, 1.2f) })
+        val subV = text(sub, 12.5f, MUTED, ui).apply { setPadding(0, dp(3), dp(10), 0); setLineSpacing(0f, 1.2f) }
+        lab.addView(subV)
         r.addView(lab, LinearLayout.LayoutParams(0, -2, 1f))
         r.addView(control)
         panel.addView(View(context).apply { setBackgroundColor(RULE) }, LinearLayout.LayoutParams(-1, dp(1)))
         panel.addView(r)
+        return subV
+    }
+
+    /**
+     * 5 Dec 2026, Mechack: the finish row's words were unclear. They now name the finish chosen and say
+     * what it is, changing as a swatch is tapped.
+     */
+    private fun finishLine() = when (Prefs.finish) {
+        "ocra" -> "Ocra: Alfa Romeo's ochre, a deep brushed gold, with dark keys."
+        "blue" -> "Blue: the WM-EX610's own light blue, the Walkman Nastro began from."
+        "grey" -> "Grey: the WM-EX610's other colour, pale brushed silver."
+        "graphite" -> "Graphite: dark brushed steel, with silver keys."
+        "rosso" -> "Rosso: a deep red, with cream keys."
+        else -> "Visconti: Alfa Romeo's green, brushed, with champagne keys and details."
     }
 
     private fun pill(label: String, selected: Boolean, onTap: () -> Unit) = text(label, 12.5f, if (selected) 0xFF14100A.toInt() else MUTED, print, 0.12f).apply {
@@ -136,6 +152,7 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
             "visconti" to intArrayOf(0xFF0B6A39.toInt(), 0xFF000805.toInt()),
             "blue" to intArrayOf(0xFFBFD4E8.toInt(), 0xFF7593B3.toInt()), "grey" to intArrayOf(0xFFE2E5E9.toInt(), 0xFF979EA6.toInt()),
             "graphite" to intArrayOf(0xFF61676F.toInt(), 0xFF2A2E33.toInt()), "rosso" to intArrayOf(0xFFD2363E.toInt(), 0xFF6E0A12.toInt()),
+            "ocra" to intArrayOf(0xFFDDA637.toInt(), 0xFF5A3A09.toInt()),
         )
         fun refresh() {
             box.removeAllViews()
