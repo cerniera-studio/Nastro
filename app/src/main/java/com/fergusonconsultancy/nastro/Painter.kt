@@ -1539,7 +1539,8 @@ class Painter(ctx: Context) {
         val Ld = G.lid ?: run { keys(c, G, F, live); strip(c, G, F, detail, live); return }
         val lr = min(Ld.width(), Ld.height()) * 0.079f
         fill(F.lid[1]); p.setShadowLayer(dp(3f), 0f, dp(1f), 0x47000000); c.drawRoundRect(Ld, lr, lr, p); p.clearShadowLayer()
-        metal(c, Ld, lr, intArrayOf(F.lid[0], F.lid[1], if (F.lacquer || F.aniso) F.stops[2] else F.stops[1]), true, F.lacquer, F.aniso)
+        // brushed along its length, upright or on its side
+        metal(c, Ld, lr, intArrayOf(F.lid[0], F.lid[1], if (F.lacquer || F.aniso) F.stops[2] else F.stops[1]), !G.wide, F.lacquer, F.aniso)
         if (!F.lacquer && !F.aniso) {
             c.save(); path.reset(); path.addRoundRect(Ld, lr, lr, Path.Direction.CW); c.clipPath(path)
             p.shader = RadialGradient(Ld.left + Ld.width() * (0.4f + 0.3f * Light.x), Ld.top + Ld.height() * (0.32f + 0.2f * Light.y), Ld.height() * 0.85f,
@@ -1569,7 +1570,7 @@ class Painter(ctx: Context) {
             val ph = min(nb.height() * 0.62f, G.u * 0.15f)
             val pw = if (G.wide) min(nb.width(), ph * 8.5f) else min(Ld.width() - G.chamfer * 2 - G.u * 0.08f, ph * 8.5f)
             val cy = nb.centerY()
-            nameBar(c, RectF(nb.centerX() - pw / 2, cy - ph / 2, nb.centerX() + pw / 2, cy + ph / 2), ph * 0.62f, F)
+            nameBar(c, RectF(nb.centerX() - pw / 2, cy - ph / 2, nb.centerX() + pw / 2, cy + ph / 2), ph * 0.62f, F, !G.wide)
         }
         // 28 Nov 2026: the pill is too narrow to read a card in, so the J-card slides up over the lid
         Deck.tape?.let { tape -> if (live.jcard > 0.001f) {
@@ -1597,7 +1598,7 @@ class Painter(ctx: Context) {
      * it, its ends rounded, its top edge catching the light and its shadow falling below, as the tilt moves
      * them. NASTRO is embossed into it: each letter lit on its upper edge and shaded on its lower.
      */
-    private fun nameBar(c: Canvas, P: RectF, fw: Float, F: Finish) {
+    private fun nameBar(c: Canvas, P: RectF, fw: Float, F: Finish, vertical: Boolean = true) {
         // 5 Dec 2026 (night), Mechack, the WM-J501 again: not a badge laid on the lid but the lid's own metal
         // pressed up into a bridge. Its top face is the lid's brushed metal, the same tone, flat; its front
         // face drops to the lid below, a darker band; a crisp lit crease runs along its top edge; its shadow
@@ -1609,9 +1610,9 @@ class Painter(ctx: Context) {
         r.set(P.left, P.top + wall, P.right, P.bottom + wall)
         fill(Color.BLACK.a(0.5f)); p.setShadowLayer(dp(10f), dx, dp(5f), Color.BLACK.a(0.55f)); c.drawRoundRect(r, rad, rad, p); p.clearShadowLayer()
         // its front face: the pressing's depth, the lid's metal turned away from the light
-        metal(c, r, rad, intArrayOf(lerpColor(F.lid[1], Color.BLACK, 0.3f), lerpColor(F.lid[1], Color.BLACK, 0.45f), lerpColor(F.lid[1], Color.BLACK, 0.55f)), true, false, F.aniso)
+        metal(c, r, rad, intArrayOf(lerpColor(F.lid[1], Color.BLACK, 0.3f), lerpColor(F.lid[1], Color.BLACK, 0.45f), lerpColor(F.lid[1], Color.BLACK, 0.55f)), vertical, false, F.aniso)
         // its top face: the lid's own brushed metal
-        metal(c, P, rad, intArrayOf(F.lid[0], F.lid[1], lerpColor(F.lid[1], F.lid[0], 0.5f)), true, F.lacquer, F.aniso)
+        metal(c, P, rad, intArrayOf(F.lid[0], F.lid[1], lerpColor(F.lid[1], F.lid[0], 0.5f)), vertical, F.lacquer, F.aniso)
         // the crease along its top edge, lit, and the softer turn into the front face
         s.strokeWidth = dp(1.1f); s.color = Color.WHITE.a(0.6f)
         r.set(P.left + dp(0.6f), P.top + dp(0.6f), P.right - dp(0.6f), P.bottom - dp(0.6f))

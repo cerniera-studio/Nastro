@@ -403,7 +403,9 @@ class StageView(ctx: Context) : View(ctx) {
             // phone reports its screens' density, as a share of the screen's height where it doesn't)
             val rk = realK()
             val mf = Prefs.tapeF("mainMaxF")
-            var cap = if (rk > 0f && mf > 0f) mf * rk else Prefs.tapeF("mainMax") * Hf
+            // the share is of the screen's long side, which is its height upright: on its side the cover is no
+            // longer turned, so the long side is its width (5 Dec 2026)
+            var cap = if (rk > 0f && mf > 0f) mf * rk else Prefs.tapeF("mainMax") * max(Wf, Hf)
             if (rk > 0f) cap = if (cap > 0f) min(cap, rk) else rk
             deck = PlayerGeom.face(L + g + off, T + g, W - g * 2, H - g * 2, bleed, cap)
             if (H > W) deck?.let {
