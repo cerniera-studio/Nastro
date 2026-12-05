@@ -294,3 +294,12 @@ Mechack, from screenshots of both screens and a recording of the shelf, with pho
 - **Sleeker.** The lid runs nearer the sides. The chamfer is thinner and quieter, and the window slimmer (34 mm across, 80 mm long). NASTRO sits on the swelling above the window.
 - **Fanale to the window.** The bead bar is cut to the window's length: Mega Bass level with the window's top, Auto Rev with its foot, the beads between.
 - **The shelf in a tray.** The shelf is a tray sunk into the door, running from the compartment's top lip to the battery bay's foot, so the two halves line up. The tapes scroll inside it, no longer past the chassis or under the status bar.
+
+## Twenty-first review, 5 Dec: one lid
+
+Mechack, with the cover in all five finishes: the main controls looked separate from the tape, almost an MP3 player's pad under a display. Despite the progress, the face lacked the cohesion Alfa Romeo and Bauhaus designs can't be accused of lacking. He asked whether lengthening the lid so the keys sit inside it would help.
+
+- **One lid.** The lid runs on round the key row, so the window, Fanale and the four keys sit inside one polished outline, as one line runs through an Alfa from nose to tail. The key row's edges line up with Fanale's outer edge and its mirror on the other side. Hold and the battery door stay on the body below, as hardware switches.
+- **The swelling removed.** The "pulled taut" swelling of the twentieth review didn't work: with the shell wider than the lid, only its top and bottom edges showed, faint lines across the lid that read as stray seams in every finish. The single lid does more for width and solidity.
+- **The chamfer tinted to the finish.** On the light finishes (silver, blue) the near-white polish read heavy, so the lighter the metal, the less it is lifted towards white, and the cut line is softer there. Graphite, Visconti and rosso keep their bright edge.
+- **One radius family.** The battery door's corners take the window's radius.
