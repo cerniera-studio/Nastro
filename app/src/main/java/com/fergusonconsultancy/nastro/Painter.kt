@@ -91,6 +91,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
     var keyPlate: RectF? = null
     /** 5 Dec 2026: Fanale's beads sit inside the window's smoked glass, on its black print, not in a housing of their own. */
     var joined = false
+    /** The band above the window that the wordmark's bridge stands in (5 Dec 2026, night). */
+    var nameBand: RectF? = null
     val wide get() = rot == 0f
 
     /** A point in the cassette's own millimetres, on screen. */
@@ -130,40 +132,60 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          * tape lying flat behind it; the readout, keys and switches stand in a column on the right.
          */
         private fun faceWide(x: Float, y: Float, w: Float, h: Float, bleed: RectF?, mm: Float): PlayerGeom = PlayerGeom(Kind.FACE, x, w).apply {
+            // 5 Dec 2026 (night), Mechack: on its side the cover no longer shows the upright face turned. It is
+            // laid out for the landscape screen, as the upright one is for the portrait: the wordmark's bridge
+            // above the window, the window with its lights along its foot, the keys right underneath, and Hold
+            // and the battery door standing in a column at the right, where the keys stood. The lid runs to a
+            // thin black frame all round, as upright; [h], the short side, is the measure, as [w] is upright.
             this.y = y; this.h = h
             rot = 0f
             radius = if (bleed != null) 0f else h * 0.12f
             body = bleed?.let { RectF(it) } ?: RectF(x, y, x + w, y + h)
-            val pad = h * 0.05f
-            // 27 Nov 2026: no readout. The column's stack is the keys and the switches, half its width tall
-            u = minOf(w * 0.4f, (h - pad * 2) / 0.6f)
-            val colR = x + w - pad - 0.035f * u
-            val colL = colR - u
-            val stackH = u * 0.52f
-            val top = y + (h - stackH) / 2
             lcd = RectF()
-            chan = RectF(colL - 0.015f * u, top, colR + 0.015f * u, top + 0.22f * u)
-            keys = keyRow(chan)
-            val st = RectF(colL, chan.bottom + 0.05f * u, colR, chan.bottom + 0.25f * u)
-            strip(st)
-            val ld = RectF(x + pad, y + pad, colL - pad * 1.3f, y + h - pad)
-            // a very wide screen: keep the lid in proportion and centre it in its share
-            val maxW = ld.height() * 2.3f
-            if (ld.width() > maxW) { val cx = ld.centerX(); ld.left = cx - maxW / 2; ld.right = cx + maxW / 2 }
-            lid = ld
-            // the window onto the whole cassette, lying flat, clear of AUTO REVERSE above and the wordmark below
-            val topBand = ld.height() * 0.075f + 0.03f * u
-            val botBand = ld.height() * 0.075f + 0.115f * u
-            val roomW = ld.width() * 0.92f; val roomH = ld.height() - topBand - botBand
-            k = min(ld.width() * 0.96f / CW, ld.height() * 0.96f / CH).let { if (mm > 0f) min(it, mm) else it }
-            val along = min(WIN_ALONG, roomW / k); val across = min(WIN_ACROSS, roomH / k)
-            val lcx = ld.centerX(); val lcy = ld.top + topBand + roomH / 2
-            val ln = RectF(lcx - along / 2 * k, lcy - across / 2 * k, lcx + along / 2 * k, lcy + across / 2 * k)
-            lens = ln
-            tx = lcx; ty = lcy - REEL_Y * k
-            win = RectF(ln)
+            u = h
+            val fr = 0.03f * h
+            val gapU = 0.045f * h
+            chamfer = 0.014f * h
+            val lidL = (bleed?.left ?: x) + fr; val lidR = (bleed?.right ?: (x + w)) - fr
+            val lidT = (bleed?.top ?: y) + fr; val lidBot = (bleed?.bottom ?: (y + h)) - fr
+            lid = RectF(lidL, lidT, lidR, lidBot)
+            val cT = max(lidT, y) + chamfer; val cB = min(lidBot - chamfer, y + h)
+            val cL = max(lidL, x) + chamfer; val cR = min(lidR - chamfer, x + w)
+            // the column for Hold and the battery door
+            val colR = cR - 0.04f * h; val colL = colR - 0.26f * h
+            val mL = cL + 0.03f * h; val mR = colL - gapU
+            val keyHalf = 0.125f * h
+            val chanCy = cB - gapU - keyHalf
+            val winBottom = chanCy - keyHalf - gapU
+            val across = WIN_ACROSS_TALL + WIN_LANE
+            k = minOf((mR - mL) * 0.94f / WIN_ALONG, (winBottom - cT - 0.2f * h) / across).let { if (mm > 0f) min(it, mm) else it }
+            val along = min(WIN_ALONG, (mR - mL) * 0.94f / k)
+            val mcx = (mL + mR) / 2
+            val ln = RectF(mcx - along / 2 * k, winBottom - across * k, mcx + along / 2 * k, winBottom)
+            lens = ln; win = RectF(ln)
+            lensR = min((h * 0.079f - chamfer).coerceAtLeast(0.02f * h) * 0.9f, ln.height() * 0.3f)
+            // the lights' lane along the window's foot, on the glass's black print; the slot over the spindles above it
+            val bb = RectF(ln.left, ln.bottom - WIN_LANE * k, ln.right, ln.bottom)
+            bar = bb; joined = true
+            val bh = bb.height(); val kl = bh * 4.2f
+            legends = listOf(
+                Legend("megaBass", "MEGA BASS", bb.left, bb.top, kl, bh),
+                Legend("autoRev", "AUTO REV", bb.right - kl, bb.top, kl, bh),
+            )
+            beads = RectF(bb.left + kl + bh * 0.35f, bb.top, bb.right - kl - bh * 0.35f, bb.bottom)
+            // the reels are 2 mm above the shell's middle; lying flat, the slot sits over them
+            tx = ln.centerX(); ty = ln.top + WIN_ACROSS_TALL / 2 * k - REEL_Y * k
+            nameBand = RectF(ln.left, cT, ln.right, ln.top)
+            // the keys, right under the window and as long as it
+            chan = RectF(ln.left, chanCy - 0.095f * h, ln.right, chanCy + 0.095f * h)
+            keys = keyRow(chan); keysRev = keyRow(chan, reversed = true)
+            // the column: the battery door level with the window, Hold level with the keys
+            battery = RectF(colL, ln.top, colR, ln.bottom)
+            val hw = 0.22f * h; val hh = 0.051f * h
+            val hcx = (colL + colR) / 2
+            hold = RectF(hcx - hw / 2, chanCy - hh, hcx + hw / 2, chanCy)
             val wr = bleed?.right ?: (x + w)
-            wheel = RectF(wr - 0.03f * u, chan.top, wr + 0.015f * u, chan.top + 0.36f * u)
+            wheel = RectF(wr - 0.03f * h, cT + 0.02f * h, wr + 0.015f * h, cT + 0.38f * h)
         }
 
         /**
@@ -229,15 +251,24 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // fixed by it and the wordmark takes the band left above the window.
             val gapU = 0.045f * w
             // 5 Dec 2026 (evening), Mechack: the body's edges are black, as the WM-F102's are, running on into
-            // the black round the Fold's screen; the brushed lid sits inside an even black frame
-            val faceTop = this.y + 0.03f * w
-            val st = RectF(x + 0.07f * w, this.y + this.h - 0.17f * w, x + 0.93f * w, this.y + this.h - 0.02f * w)
-            val lidB = st.top - gapU
+            // the black round the Fold's screen; the brushed lid sits inside an even black frame.
+            // 5 Dec 2026 (night), Mechack's mockup: the lid runs to within that thin frame on every side, behind
+            // the camera too, as a lid fills a Walkman's face. Top to foot: the wordmark's bridge, the window
+            // with its lights, the keys right under it, and Hold and the battery door at the foot where the
+            // keys were. The parts stay inside the safe area; only the metal reaches round the camera
+            val fr = 0.03f * w
+            val sb = this.y + this.h
+            val lidT = (bleed?.top ?: this.y) + fr
+            val lidBot = (bleed?.bottom ?: sb) - fr
+            val faceTop = max(lidT, this.y)
+            chamfer = 0.014f * w
+            val stB = min(sb, lidBot - chamfer) - gapU * 0.5f
+            val st = RectF(x + 0.08f * w, stB - 0.15f * w, x + 0.92f * w, stB)
             val keyHalf = 0.125f * w                  // play's key with its bead ring, half its height
-            val chanCy = lidB - gapU * 0.8f - keyHalf
+            val chanCy = st.top - gapU - keyHalf
             val winBottom = chanCy - keyHalf - gapU
             // ld: the lid's upper part, where the window sits; the lid itself runs on round the keys (below)
-            val ld = RectF(x + 0.03f * w, faceTop, x + 0.97f * w, winBottom)
+            val ld = RectF(x + fr, faceTop, x + w - fr, winBottom)
             // 3 Dec 2026, Mechack: the tape could be longer, with room to spare below the window (the
             // wordmark's band) and the cassette "20 to 25% smaller" than a real one. The window now runs the
             // shell's whole length, nearly the lid's; AUTO REVERSE and the wordmark move into the column
@@ -252,7 +283,6 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // (from the HTC 10): the lid gets a wide polished chamfer, and the window is shorter and
             // narrower, leaving brushed metal above and below it, so the player reads wider. The tape stays
             // its size; the window shows its middle, the shell's ends passing behind the lid.
-            chamfer = 0.014f * w
             val across = WIN_ACROSS_TALL; val alongMax = WIN_ALONG_TALL
             val roomW = ld.bottom - (ld.top + chamfer + 0.15f * w)     // below the wordmark's raised bar
             // the tape's size is set as before (a 22 mm window), so it stays one size with the open compartment
@@ -283,7 +313,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             chan = RectF(bl, chanCy - 0.095f * w, ld.right - chamfer - inset, chanCy + 0.095f * w)
             keys = keyRow(chan)
             keysRev = keyRow(chan, reversed = true)
-            lid = RectF(ld.left, ld.top, ld.right, lidB)
+            lid = RectF(ld.left, lidT, ld.right, lidBot)
+            nameBand = RectF(ld.left, faceTop + chamfer, ld.right, ln.top)
             strip(st, lamps = true)
             // 4 Dec 2026, Mechack: Mega Bass and Auto Rev looked out of place beside the keys. They are lamps
             // at Fanale's two ends now, as an Alfa's rear cluster carries its indicators at the ends of its
@@ -1485,22 +1516,19 @@ class Painter(ctx: Context) {
         // them, and on the Fold the black runs on into the black round the screen, so the player's edge and the
         // phone's are one. Satin black, not dead black: a faint grain and a sheen that follows the hand
         val black = G.lid != null
-        fill(if (black) BODY[2] else F.stops[2]); if (R > 0) p.setShadowLayer(dp(24f), 0f, dp(10f), 0x99000000.toInt()); c.drawRoundRect(body, R, R, p); p.clearShadowLayer()
+        // 5 Dec 2026 (night), Mechack: jet black, as deep as the black round the Fold's own screen, so the two
+        // can't be told apart
+        fill(if (black) Color.BLACK else F.stops[2]); if (R > 0) p.setShadowLayer(dp(24f), 0f, dp(10f), 0x99000000.toInt()); c.drawRoundRect(body, R, R, p); p.clearShadowLayer()
         G.wheel?.let { wheel(c, it, live.volume) }
-        metal(c, body, R, if (black) BODY else F.stops, false, if (black) false else F.lacquer, if (black) false else F.aniso)
-        if (black) {
-            c.save(); path.reset(); path.addRoundRect(body, R, R, Path.Direction.CW); c.clipPath(path)
-            shade(RadialGradient(body.left + w * (0.2f + 0.3f * Light.x), body.top + G.h * (0.05f + 0.15f * Light.y), w * 1.2f, Color.WHITE.a(0.07f), 0, Shader.TileMode.CLAMP))
-            c.drawRect(body, p); p.shader = null
-            c.restore()
-        } else if (!F.lacquer && !F.aniso) {
+        if (!black) metal(c, body, R, F.stops, false, F.lacquer, F.aniso)
+        if (!black && !F.lacquer && !F.aniso) {
             // one highlight over the shoulder (lacquer and anisotropic brushing carry their own)
             c.save(); path.reset(); path.addRoundRect(body, R, R, Path.Direction.CW); c.clipPath(path)
             p.shader = RadialGradient(body.left + w * (0.18f + 0.3f * Light.x), body.top + G.h * (0.02f + 0.12f * Light.y), w * 1.1f, Color.WHITE.a(0.32f), 0, Shader.TileMode.CLAMP)
             c.drawRect(body, p); p.shader = null
             c.restore()
         }
-        bevel(c, body, R)
+        if (!black) bevel(c, body, R)
         G.wheel?.let { fill(Color.BLACK.a(0.35f)); r.set(it.left - dp(0.6f), it.top - dp(1.2f), it.left + it.width() * 0.5f, it.bottom + dp(1.2f)); c.drawRoundRect(r, dp(2f), dp(2f), p) }
 
         // the tabletop deck's front panel keeps its readout; the face has none (27 Nov 2026)
@@ -1511,7 +1539,8 @@ class Painter(ctx: Context) {
         val Ld = G.lid ?: run { keys(c, G, F, live); strip(c, G, F, detail, live); return }
         val lr = min(Ld.width(), Ld.height()) * 0.079f
         fill(F.lid[1]); p.setShadowLayer(dp(3f), 0f, dp(1f), 0x47000000); c.drawRoundRect(Ld, lr, lr, p); p.clearShadowLayer()
-        metal(c, Ld, lr, intArrayOf(F.lid[0], F.lid[1], if (F.lacquer || F.aniso) F.stops[2] else F.stops[1]), true, F.lacquer, F.aniso)
+        // brushed along its length, upright or on its side
+        metal(c, Ld, lr, intArrayOf(F.lid[0], F.lid[1], if (F.lacquer || F.aniso) F.stops[2] else F.stops[1]), !G.wide, F.lacquer, F.aniso)
         if (!F.lacquer && !F.aniso) {
             c.save(); path.reset(); path.addRoundRect(Ld, lr, lr, Path.Direction.CW); c.clipPath(path)
             p.shader = RadialGradient(Ld.left + Ld.width() * (0.4f + 0.3f * Light.x), Ld.top + Ld.height() * (0.32f + 0.2f * Light.y), Ld.height() * 0.85f,
@@ -1530,17 +1559,18 @@ class Painter(ctx: Context) {
         val Ln = G.lens
         // 5 Dec 2026 (evening), Mechack, from the WM-J501: the wordmark stands on a raised bar of the lid's
         // own metal, embossed into it, so the name gives the player depth rather than being printed on it
-        if (G.wide || Ln == null) {
+        if (G.nameBand == null || Ln == null) {
             val fw = min(G.u * 0.1f, dp(40f))
             val cy = Ld.bottom - Ld.height() * 0.075f - fw * 0.36f
             val pw = min(Ld.width() * 0.5f, fw * 8.4f)
             nameBar(c, RectF(Ld.centerX() - pw / 2, cy - fw * 0.95f, Ld.centerX() + pw / 2, cy + fw * 0.95f), fw, F)
         } else {
-            val bandT = Ld.top + G.chamfer; val bandH = Ln.top - bandT
-            val ph = min(bandH * 0.5f, G.u * 0.11f)
-            val pw = min(Ld.width() - G.chamfer * 2 - G.u * 0.12f, ph * 6.2f)
-            val cy = bandT + bandH / 2
-            nameBar(c, RectF(Ln.centerX() - pw / 2, cy - ph / 2, Ln.centerX() + pw / 2, cy + ph / 2), ph * 0.5f, F)
+            // as on the WM-J501, the bridge runs nearly the lid's width and the name nearly fills it
+            val nb = G.nameBand!!
+            val ph = min(nb.height() * 0.62f, G.u * 0.15f)
+            val pw = if (G.wide) min(nb.width(), ph * 8.5f) else min(Ld.width() - G.chamfer * 2 - G.u * 0.08f, ph * 8.5f)
+            val cy = nb.centerY()
+            nameBar(c, RectF(nb.centerX() - pw / 2, cy - ph / 2, nb.centerX() + pw / 2, cy + ph / 2), ph * 0.62f, F, !G.wide)
         }
         // 28 Nov 2026: the pill is too narrow to read a card in, so the J-card slides up over the lid
         Deck.tape?.let { tape -> if (live.jcard > 0.001f) {
@@ -1560,9 +1590,6 @@ class Painter(ctx: Context) {
         strip(c, G, F, detail, live)
     }
 
-    /** The body's satin black (5 Dec 2026). */
-    private val BODY = intArrayOf(0xFF26282B.toInt(), 0xFF16171A.toInt(), 0xFF0A0B0C.toInt())
-
     /** The finish as it prints on the black body: light lettering, the keys' own knobs. */
     private fun onBlack(F: Finish) = Finish(F.stops, F.lid, F.key, 0xD9E6E0D4.toInt(), F.deep, F.chan, true, F.sym, F.lacquer, F.inside, F.aniso, F.coach)
 
@@ -1571,23 +1598,45 @@ class Painter(ctx: Context) {
      * it, its ends rounded, its top edge catching the light and its shadow falling below, as the tilt moves
      * them. NASTRO is embossed into it: each letter lit on its upper edge and shaded on its lower.
      */
-    private fun nameBar(c: Canvas, P: RectF, fw: Float, F: Finish) {
-        val rad = P.height() * 0.38f
-        val dx = -Light.x * dp(1.2f); val dy = dp(2.2f) - Light.y * dp(0.8f)
-        // its shadow on the lid
-        fill(Color.BLACK.a(0.4f)); p.setShadowLayer(dp(5f), dx, dy, Color.BLACK.a(0.5f)); c.drawRoundRect(P, rad, rad, p); p.clearShadowLayer()
-        metal(c, P, rad, intArrayOf(lerpColor(F.lid[0], Color.WHITE, 0.06f), F.lid[1], if (F.lacquer || F.aniso) F.stops[2] else F.stops[1]), true, F.lacquer, F.aniso)
-        // its rounded edge: light along the top, shade along the foot
-        shade(LinearGradient(0f, P.top, 0f, P.bottom, intArrayOf(Color.WHITE.a(0.32f), 0, 0, Color.BLACK.a(0.28f)), floatArrayOf(0f, 0.22f, 0.7f, 1f), Shader.TileMode.CLAMP))
-        c.drawRoundRect(P, rad, rad, p); p.shader = null
-        s.strokeWidth = dp(0.8f); s.color = Color.WHITE.a(0.55f)
-        r.set(P.left + dp(0.5f), P.top + dp(0.5f), P.right - dp(0.5f), P.bottom - dp(0.5f)); c.drawRoundRect(r, rad, rad, s)
-        s.strokeWidth = dp(0.8f); s.color = Color.BLACK.a(0.35f); r.set(P.left, P.top, P.right, P.bottom + dp(0.4f)); c.drawRoundRect(r, rad, rad, s)
-        // the letters, embossed
-        val y = P.centerY() + fw * 0.36f; val tr = fw * 0.42f
-        print(c, "NASTRO", P.centerX() + dp(0.6f), y + dp(1.1f), fw, Color.BLACK.a(0.42f), true, Paint.Align.CENTER, tr)
-        print(c, "NASTRO", P.centerX() - dp(0.4f), y - dp(0.8f), fw, Color.WHITE.a(0.7f), true, Paint.Align.CENTER, tr)
-        print(c, "NASTRO", P.centerX(), y, fw, lerpColor(F.lid[0], Color.WHITE, 0.22f), true, Paint.Align.CENTER, tr)
+    private fun nameBar(c: Canvas, P: RectF, fw: Float, F: Finish, vertical: Boolean = true) {
+        // 5 Dec 2026 (night), Mechack, the WM-J501 again: not a badge laid on the lid but the lid's own metal
+        // pressed up into a bridge. Its top face is the lid's brushed metal, the same tone, flat; its front
+        // face drops to the lid below, a darker band; a crisp lit crease runs along its top edge; its shadow
+        // falls on the lid. The name is stamped into it big and bold, bright metal with fine stamping lines.
+        val rad = P.height() * 0.42f
+        val wall = P.height() * 0.16f
+        val dx = -Light.x * dp(1.5f)
+        // the shadow it throws on the lid
+        r.set(P.left, P.top + wall, P.right, P.bottom + wall)
+        fill(Color.BLACK.a(0.5f)); p.setShadowLayer(dp(10f), dx, dp(5f), Color.BLACK.a(0.55f)); c.drawRoundRect(r, rad, rad, p); p.clearShadowLayer()
+        // its front face: the pressing's depth, the lid's metal turned away from the light
+        metal(c, r, rad, intArrayOf(lerpColor(F.lid[1], Color.BLACK, 0.3f), lerpColor(F.lid[1], Color.BLACK, 0.45f), lerpColor(F.lid[1], Color.BLACK, 0.55f)), vertical, false, F.aniso)
+        // its top face: the lid's own brushed metal
+        metal(c, P, rad, intArrayOf(F.lid[0], F.lid[1], lerpColor(F.lid[1], F.lid[0], 0.5f)), vertical, F.lacquer, F.aniso)
+        // the crease along its top edge, lit, and the softer turn into the front face
+        s.strokeWidth = dp(1.1f); s.color = Color.WHITE.a(0.6f)
+        r.set(P.left + dp(0.6f), P.top + dp(0.6f), P.right - dp(0.6f), P.bottom - dp(0.6f))
+        c.save(); c.clipRect(P.left, P.top, P.right, P.centerY()); c.drawRoundRect(r, rad, rad, s); c.restore()
+        s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.35f)
+        c.save(); c.clipRect(P.left, P.centerY(), P.right, P.bottom + dp(1f)); c.drawRoundRect(P, rad, rad, s); c.restore()
+        // the name, stamped: a shadow below each letter, a lit edge above, bright metal, fine stamping lines
+        t.typeface = printS; t.textSize = fw; t.textAlign = Paint.Align.CENTER; t.shader = null; t.clearShadowLayer()
+        t.letterSpacing = 0.16f
+        val tw = t.measureText("NASTRO")
+        if (tw > P.width() * 0.84f) { t.textSize = fw * P.width() * 0.84f / tw }
+        val fs = t.textSize
+        val bx = P.centerX(); val by = P.centerY() + fs * 0.36f
+        t.color = Color.BLACK.a(0.5f); c.drawText("NASTRO", bx + dp(0.6f), by + dp(1.8f), t)
+        t.color = Color.WHITE.a(0.85f); c.drawText("NASTRO", bx, by - dp(1f), t)
+        t.color = Color.BLACK
+        t.shader = LinearGradient(0f, by - fs * 0.75f, 0f, by, intArrayOf(0xFFF4F5F6.toInt(), 0xFFB9BEC3.toInt(), 0xFFE3E6E9.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        c.drawText("NASTRO", bx, by, t); t.shader = null
+        val tp = Path(); t.getTextPath("NASTRO", 0, 6, bx, by, tp)
+        c.save(); c.clipPath(tp)
+        s.strokeWidth = dp(0.6f); s.color = Color.BLACK.a(0.13f)
+        var ly = by - fs; while (ly < by + dp(2f)) { c.drawLine(bx - tw, ly, bx + tw, ly, s); ly += max(dp(1.8f), fs * 0.045f) }
+        c.restore()
+        t.letterSpacing = 0f; t.textAlign = Paint.Align.LEFT
     }
 
     // ---- Fanale (28 Nov 2026) ------------------------------------------------------------------------
@@ -1599,15 +1648,18 @@ class Painter(ctx: Context) {
     // dark. It is the counter the readout took with it, returned as light.
     private fun fanale(c: Canvas, G: PlayerGeom, B: RectF, detail: Float, live: Live) {
         val tape = Deck.tape
-        val rad = B.width() / 2
+        val upright = B.height() >= B.width()
+        val th = min(B.width(), B.height())
+        val rad = th / 2
         if (!G.joined) {
             fill(0xFF0B0C0D.toInt()); c.drawRoundRect(B, rad, rad, p)
             s.strokeWidth = dp(0.8f); s.color = Color.WHITE.a(0.10f); r.set(B.left + dp(0.4f), B.top + dp(0.4f), B.right - dp(0.4f), B.bottom - dp(0.4f)); c.drawRoundRect(r, rad, rad, s)
         }
-        val br = B.width() * 0.13f
+        val br = th * 0.13f
         val Bd = G.beads ?: B
-        val top = Bd.top + rad; val bot = Bd.bottom - rad
-        val n = max(12, ((bot - top) / (B.width() * 0.55f)).toInt())
+        // upright the bar fills from the foot up; lying along the window's foot, from left to right
+        val top = if (upright) Bd.top + rad else Bd.left + rad; val bot = if (upright) Bd.bottom - rad else Bd.right - rad
+        val n = max(12, ((bot - top) / (th * 0.55f)).toInt())
         val step = (bot - top) / (n - 1)
         val frac = if (tape != null) Deck.sideFrac().toFloat() else 0f
         val marks = if (tape != null) Deck.trackMarks() else emptyList()
@@ -1619,7 +1671,7 @@ class Painter(ctx: Context) {
         for (i in 0 until n) {
             val f = i / (n - 1f)
             if (marks.any { kotlin.math.abs(it - f) < 0.5f / (n - 1) }) continue
-            val cy = bot - i * step; val cx = B.centerX()
+            val cy = if (upright) bot - i * step else B.centerY(); val cx = if (upright) B.centerX() else top + i * step
             val blank = f > end + 0.5f / (n - 1)
             when {
                 i == headI -> {
@@ -1704,9 +1756,10 @@ class Painter(ctx: Context) {
         // is now drawn at full strength. The legends are lit as the transport keys' symbols are: in daylight
         // a crisp cream, deeper in sun; after dark lit from behind in the keys' warm-white core and halo.
         val R = RectF(T.x, T.y, T.x + T.w, T.y + T.h)
-        val bw = R.width(); val ins = bw * 0.14f
+        val upright = R.height() >= R.width()
+        val bw = min(R.width(), R.height()); val ins = bw * 0.14f
         val Ln = RectF(R.left + ins, R.top + ins, R.right - ins, R.bottom - ins)
-        val lr = Ln.width() / 2
+        val lr = min(Ln.width(), Ln.height()) / 2
         val pulse = if (wakeEnd > 0.01f) (0.5f + 0.5f * sin(android.os.SystemClock.uptimeMillis() / 700.0 * 2 * PI).toFloat()) * wakeEnd else 0f
         val light = max(if (on) 1f else 0f, max(prox * 0.45f, pulse * 0.8f))
         c.saveLayerAlpha(R.left - bw, R.top - bw, R.right + bw, R.bottom + bw, (max(0.25f, detail) * 255).toInt())
@@ -1728,8 +1781,10 @@ class Painter(ctx: Context) {
         val fs = bw * 0.5f
         t.typeface = printS; t.letterSpacing = 0.14f; t.textSize = 48f
         val tw = t.measureText(T.text) * fs / 48f; t.letterSpacing = 0f
-        val f2 = if (tw > Ln.height() * 0.84f) fs * Ln.height() * 0.84f / tw else fs
-        c.save(); c.translate(Ln.centerX() - f2 * 0.36f, Ln.centerY()); c.rotate(90f)
+        val long = max(Ln.width(), Ln.height())
+        val f2 = if (tw > long * 0.84f) fs * long * 0.84f / tw else fs
+        c.save()
+        if (upright) { c.translate(Ln.centerX() - f2 * 0.36f, Ln.centerY()); c.rotate(90f) } else c.translate(Ln.centerX(), Ln.centerY() + f2 * 0.36f)
         if (on) {
             // lit: the legend stands dark on the glowing lens
             print(c, T.text, 0f, 0f, f2, 0xFF2A1A08.toInt(), true, Paint.Align.CENTER, f2 * 0.14f)
@@ -1801,12 +1856,18 @@ class Painter(ctx: Context) {
         }
         // 5 Dec 2026 (evening), Mechack, from the Kenwood CP-D7: smoked glass. The spindles and the hubs show
         // through it dimly, bronze-dark, as through a car's tinted glass
-        fill(0xFF0E0B08.toInt().a(0.5f)); c.drawRect(L, p)
+        fill(0xFF0E0B08.toInt().a(0.64f)); c.drawRect(L, p)
         G.bar?.let { B -> if (G.joined) {
             // the lights' lane: the glass's black print on its hinge side, Fanale's beads and its two lamps
             // lit behind it, so tape and light read as one window
-            fill(0xFF070708.toInt().a(0.94f)); c.drawRect(L.left, L.top, B.right, L.bottom, p)
-            s.strokeWidth = dp(0.7f); s.color = Color.WHITE.a(0.07f); c.drawLine(B.right, L.top, B.right, L.bottom, s)
+            fill(0xFF070708.toInt().a(0.94f))
+            if (B.height() >= B.width()) {
+                c.drawRect(L.left, L.top, B.right, L.bottom, p)
+                s.strokeWidth = dp(0.7f); s.color = Color.WHITE.a(0.07f); c.drawLine(B.right, L.top, B.right, L.bottom, s)
+            } else {
+                c.drawRect(L.left, B.top, L.right, L.bottom, p)
+                s.strokeWidth = dp(0.7f); s.color = Color.WHITE.a(0.07f); c.drawLine(L.left, B.top, L.right, B.top, s)
+            }
             fanale(c, G, B, detail, live)
         } }
         // the glass's glare slides as the phone tilts
@@ -1982,7 +2043,7 @@ class Painter(ctx: Context) {
     private fun strip(c: Canvas, G: PlayerGeom, F0: Finish, detail: Float, live: Live) {
         val Hd = G.hold ?: return
         // on the face, the switches sit on the black body (5 Dec 2026): their print is light
-        val F = if (G.lid != null) onBlack(F0) else F0
+        val F = if (G.lid != null && G.lid?.contains(Hd) != true) onBlack(F0) else F0
         // HOLD: a real slide; orange shows in the slot when it is on, as on the real thing
         recess(c, Hd, Hd.height() / 2, 0x99141820.toInt())
         val kw = Hd.width() * 0.44f

@@ -327,3 +327,16 @@ Mechack, from the Kenwood CP-D7, the WM-F102 and the WM-J501:
 - **One smoked window.** The window narrows to a 13 mm slot over the spindles, in smoked glass, and Fanale's bar comes up into the same pane: its beads and the Mega Bass and Auto Rev lamps lit behind the glass's black print on the hinge side. Tape and light read as one window, as on the Kenwood. The tape keeps its size.
 - **The name on a raised bar.** NASTRO is embossed into a bar of the lid's metal standing proud of it, its edge and shadow moving with the tilt, as WALKMAN stands on the WM-J501's lid.
 - **No status bar.** Nastro hides it while in front; a swipe down from the top shows it for a moment.
+
+## Twenty-fifth review, 5 Dec (night): jet black, a stamped bridge, the keys under the window
+
+Mechack, with a mockup and the WM-J501 again:
+
+- **Jet black.** The body is pure black, as deep as the black round the Fold's own screen, so the two can't be told apart. The lid runs to within a thin, even frame of it on every side, behind the camera too.
+- **The bridge.** NASTRO stands big and bold on a stamped metal bridge rising out of the lid: its shadow on the lid, a side wall showing its depth, a polished rim, the name stamped in bright metal.
+- **The order down the face.** The bridge, the darker smoked window with its lights, the keys right under it, and Hold and the battery door at the foot, on the lid, where the keys were.
+
+## Twenty-sixth review, 5 Dec (late): the cover laid out for landscape; the bridge pressed from the lid
+
+- **Landscape.** On its side the cover no longer shows the upright face turned (the Duoman idea of 24 Nov). It is laid out for the wide screen: the bridge above the window, the window with its lights along its foot, the keys right underneath and as long as the window, and Hold and the battery door in a column at the right, where the keys stood. Upright is unchanged.
+- **The bridge.** Not a badge laid on the lid but the lid's own metal pressed up, as the WM-J501's: the same brushed top face, a darker front face for its depth, a crisp lit crease, its shadow on the lid, nearly the lid's width. NASTRO is stamped big and bold in bright metal with fine stamping lines.
