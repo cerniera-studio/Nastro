@@ -215,8 +215,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // 4 Dec 2026 (late), Mechack: the lid reaches closer to the player's top edge and to the keys
             // 4 Dec 2026 (night), Mechack: the player looked a tad bulky. The lid runs nearer the sides, so
             // the face reads wider
+            // ld: the lid's upper part, where the window sits; the lid itself runs on round the keys (below)
             val ld = RectF(x + 0.03f * w, this.y + 0.018f * w, x + 0.97f * w, this.y + 0.042f * w + lidH)
-            lid = ld
             // 3 Dec 2026, Mechack: the tape could be longer, with room to spare below the window (the
             // wordmark's band) and the cassette "20 to 25% smaller" than a real one. The window now runs the
             // shell's whole length, nearly the lid's; AUTO REVERSE and the wordmark move into the column
@@ -252,10 +252,16 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // the pill sits over the reels, which are 2 mm above the shell's middle
             tx = lcx + REEL_Y * k; ty = lcy
             win = RectF(ln)
-            chan = RectF(x + 0.055f * w, ld.bottom + 0.038f * w, x + 0.945f * w, ld.bottom + 0.228f * w)
+            // 5 Dec 2026, Mechack: the keys looked separate from the tape, an MP3 player's pad under a
+            // display, and the face lacked cohesion. One lid now holds the window, Fanale and the keys inside
+            // one polished outline, as an Alfa's single line runs through the whole car; the key row's edges
+            // line up with Fanale's outer edge and its mirror. Hold and the battery stay on the body below.
+            val inset = bl - (ld.left + chamfer)
+            chan = RectF(bl, ld.bottom + 0.038f * w, ld.right - chamfer - inset, ld.bottom + 0.228f * w)
             keys = keyRow(chan)
             keysRev = keyRow(chan, reversed = true)
-            val st = RectF(x + 0.07f * w, chan.bottom + 0.035f * w, x + 0.93f * w, chan.bottom + 0.205f * w)
+            lid = RectF(ld.left, ld.top, ld.right, chan.bottom + 0.03f * w)
+            val st = RectF(x + 0.07f * w, chan.bottom + 0.065f * w, x + 0.93f * w, chan.bottom + 0.235f * w)
             strip(st, lamps = true)
             // 4 Dec 2026, Mechack: Mega Bass and Auto Rev looked out of place beside the keys. They are lamps
             // at Fanale's two ends now, as an Alfa's rear cluster carries its indicators at the ends of its
@@ -1477,7 +1483,7 @@ class Painter(ctx: Context) {
             c.drawRect(Ld, p); p.shader = null
             c.restore()
         }
-        if (G.chamfer > 0f) { swell(c, G, Ld, lr); chamferEdge(c, Ld, lr, G.chamfer, F) }
+        if (G.chamfer > 0f) chamferEdge(c, Ld, lr, G.chamfer, F)
         s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.42f); r.set(Ld.left - dp(0.5f), Ld.top - dp(0.5f), Ld.right + dp(0.5f), Ld.bottom + dp(0.5f)); c.drawRoundRect(r, lr, lr, s)
         // the seam's lit edge; on lacquer, a champagne coachline
         s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f); r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s)
@@ -1495,7 +1501,7 @@ class Painter(ctx: Context) {
             // 4 Dec 2026 (evening), Mechack: with the window framed by brushed metal, the wordmark goes across
             // the band above it, centred on the window, as a maker's name sits above a screen. Upright it
             // reads as a mark should; on its side it turns with the face, as all the face's print does
-            val bandT = max(Ld.top + G.chamfer, G.ty - CW / 2 * G.k); val bandH = Ln.top - bandT
+            val bandT = Ld.top + G.chamfer; val bandH = Ln.top - bandT
             val fw = min(min(G.u * 0.11f, dp(44f)), bandH * 0.42f)
             engrave(c, "NASTRO", Ln.centerX(), bandT + bandH / 2 + fw * 0.36f, fw, F, Paint.Align.CENTER, 0.42f)
         }
@@ -1582,38 +1588,6 @@ class Painter(ctx: Context) {
     }
 
     /**
-     * The lid pulled taut over the cassette (4 Dec 2026, night). Mechack: open, the tape fills its cradle
-     * to the edges and the body looks muscular; the cover should carry the same width, the way a Giulia
-     * Quadrifoglio's metal is pulled over its haunches. The window shows only the tape's middle, so the
-     * metal shows the rest: the whole shell, at its real size, swells the lid from beneath, its outline
-     * raised in the brushed face, lit along the shoulders that face the light and shadowed along the
-     * others, with a crisp line where the metal turns over each edge. Its sides run out to the lid's edges.
-     */
-    private fun swell(c: Canvas, G: PlayerGeom, Ld: RectF, lr: Float) {
-        val k = G.k
-        val E = RectF(G.tx - CH / 2 * k, G.ty - CW / 2 * k, G.tx + CH / 2 * k, G.ty + CW / 2 * k)
-        val er = 3.2f * k
-        val lx = Light.x.coerceIn(-1f, 1f); val ly = Light.y.coerceIn(-1f, 1f)
-        val d = 0.9f * k
-        c.save(); path.reset(); path.addRoundRect(Ld, lr, lr, Path.Direction.CW); c.clipPath(path)
-        // the raised form: a faint lift over its whole area, brighter towards the light
-        shade(LinearGradient(E.left, E.top, E.right, E.bottom, intArrayOf(Color.WHITE.a(0.10f + 0.04f * lx), 0, Color.BLACK.a(0.07f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
-        c.drawRoundRect(E, er, er, p); p.shader = null
-        // its shoulders, soft: shade falling off the edges away from the light, light on those facing it
-        val ox = d * (0.6f - 0.4f * lx); val oy = d * (0.6f - 0.4f * ly)
-        for ((wd, al) in listOf(3.2f to 0.035f, 2f to 0.045f, 1f to 0.06f)) {
-            s.strokeWidth = wd * k
-            s.color = Color.BLACK.a(al); r.set(E.left + ox, E.top + oy, E.right + ox, E.bottom + oy); c.drawRoundRect(r, er, er, s)
-            s.color = Color.WHITE.a(al * 1.3f); r.set(E.left - ox, E.top - oy, E.right - ox, E.bottom - oy); c.drawRoundRect(r, er, er, s)
-        }
-        // the crease where the metal turns over the shell's edge: bright on the lit side, dark on the other
-        s.strokeWidth = dp(0.9f)
-        s.shader = LinearGradient(E.left, E.top, E.right, E.bottom, intArrayOf(Color.WHITE.a(0.75f), Color.WHITE.a(0.15f), Color.BLACK.a(0.35f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-        s.color = Color.BLACK; c.drawRoundRect(E, er, er, s); s.shader = null
-        c.restore()
-    }
-
-    /**
      * The lid's chamfer (4 Dec 2026, from the HTC 10): a wide bevel cut round the brushed face and polished
      * bright, as a diamond-cut edge is. It is lit from the upper left, so its top and hinge sides shine and
      * the far sides fall darker; the light follows the hand as the phone tilts, and a glint runs along it.
@@ -1627,7 +1601,11 @@ class Painter(ctx: Context) {
         path.addRoundRect(Ld, lr, lr, Path.Direction.CW); path.addRoundRect(In, ir, ir, Path.Direction.CW)
         c.clipPath(path); path.fillType = Path.FillType.WINDING
         val base = F.lid[0]
-        val hi = lerpColor(base, Color.WHITE, 0.42f); val mid = lerpColor(base, Color.WHITE, 0.15f); val lo = lerpColor(F.lid[1], Color.BLACK, 0.25f)
+        // 5 Dec 2026: tinted to the finish. On the light finishes (silver, blue) a near-white edge read heavy,
+        // so the lighter the metal, the less the polish is lifted towards white
+        val lum = (0.299f * Color.red(base) + 0.587f * Color.green(base) + 0.114f * Color.blue(base)) / 255f
+        val lift = if (lum > 0.55f) 0.2f else 0.42f
+        val hi = lerpColor(base, Color.WHITE, lift); val mid = lerpColor(base, Color.WHITE, lift * 0.35f); val lo = lerpColor(F.lid[1], Color.BLACK, 0.25f)
         val lx = Light.x * 0.25f; val ly = Light.y * 0.25f
         shade(LinearGradient(Ld.left + Ld.width() * lx, Ld.top + Ld.height() * ly, Ld.right, Ld.bottom,
             intArrayOf(hi, mid, lo, mid), floatArrayOf(0f, 0.3f, 0.75f, 1f), Shader.TileMode.CLAMP))
@@ -1642,7 +1620,7 @@ class Painter(ctx: Context) {
         c.drawCircle(gx, Ld.top + cw * 0.5f, cw * 5f, p); p.shader = null
         c.restore()
         // the cut: a bright line, the face's edge a shade darker inside it
-        s.strokeWidth = dp(0.9f); s.color = Color.WHITE.a(0.7f); c.drawRoundRect(In, ir, ir, s)
+        s.strokeWidth = dp(0.9f); s.color = Color.WHITE.a(if (lum > 0.55f) 0.45f else 0.7f); c.drawRoundRect(In, ir, ir, s)
         s.strokeWidth = dp(0.7f); s.color = Color.BLACK.a(0.22f)
         r.set(In.left + dp(1.2f), In.top + dp(1.2f), In.right - dp(1.2f), In.bottom - dp(1.2f)); c.drawRoundRect(r, ir, ir, s)
     }
@@ -1952,8 +1930,10 @@ class Painter(ctx: Context) {
         }
         // the battery door: the settings live behind it
         val B = G.battery ?: return
-        s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.35f); c.drawRoundRect(B, B.height() * 0.18f, B.height() * 0.18f, s)
-        s.strokeWidth = dp(0.6f); s.color = Color.WHITE.a(0.45f); r.set(B.left + dp(0.6f), B.top + dp(0.6f), B.right - dp(0.6f), B.bottom - dp(0.6f)); c.drawRoundRect(r, B.height() * 0.18f, B.height() * 0.18f, s)
+        // 5 Dec 2026: the door's corners in the window's radius, one family across the face
+        val br0 = if (G.lensR > 0f) min(G.lensR, B.height() * 0.4f) else B.height() * 0.18f
+        s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.35f); c.drawRoundRect(B, br0, br0, s)
+        s.strokeWidth = dp(0.6f); s.color = Color.WHITE.a(0.45f); r.set(B.left + dp(0.6f), B.top + dp(0.6f), B.right - dp(0.6f), B.bottom - dp(0.6f)); c.drawRoundRect(r, br0, br0, s)
         // 4 Dec 2026 (later), Mechack: the needle meter was interesting but didn't belong on the face. The
         // charge is shown in the face's own language now: a fine slot machined across the door, as Hold's
         // slot is, with a light pipe in it lit to the charge, the bead bar's amber with its bright head. E
