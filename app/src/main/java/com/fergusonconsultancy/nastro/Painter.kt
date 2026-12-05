@@ -105,7 +105,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          */
         const val WIN_ACROSS = 34f
         /** The upright cover's window (4 Dec 2026): a rounded rectangle like the lid, framed by brushed metal. */
-        const val WIN_ACROSS_TALL = 34f
+        const val WIN_ACROSS_TALL = 22f
         const val WIN_ALONG_TALL = 80f
         const val WIN_ALONG = 80f
         private const val REEL_Y = -2f
@@ -215,15 +215,24 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // 4 Dec 2026 (late), Mechack: the lid reaches closer to the player's top edge and to the keys
             // 4 Dec 2026 (night), Mechack: the player looked a tad bulky. The lid runs nearer the sides, so
             // the face reads wider
+            // 5 Dec 2026 (later), Mechack: the foot of the face was untidy: the window ran almost into play's
+            // ring, the keys sat tight on the lid's edge and the lid's edge on Hold and the battery door. The
+            // face is laid out to one gap now, as a Bauhaus grid is: the same space between the window and the
+            // keys, the keys and the lid's foot, and the lid and the switches below; the window's foot is
+            // fixed by it and the wordmark takes the band left above the window.
+            val gapU = 0.045f * w
+            val faceTop = this.y + 0.018f * w
+            val st = RectF(x + 0.07f * w, this.y + this.h - 0.17f * w, x + 0.93f * w, this.y + this.h - 0.02f * w)
+            val lidB = st.top - gapU
+            val keyHalf = 0.125f * w                  // play's key with its bead ring, half its height
+            val chanCy = lidB - gapU * 0.8f - keyHalf
+            val winBottom = chanCy - keyHalf - gapU
             // ld: the lid's upper part, where the window sits; the lid itself runs on round the keys (below)
-            val ld = RectF(x + 0.03f * w, this.y + 0.018f * w, x + 0.97f * w, this.y + 0.042f * w + lidH)
+            val ld = RectF(x + 0.03f * w, faceTop, x + 0.97f * w, winBottom)
             // 3 Dec 2026, Mechack: the tape could be longer, with room to spare below the window (the
             // wordmark's band) and the cassette "20 to 25% smaller" than a real one. The window now runs the
             // shell's whole length, nearly the lid's; AUTO REVERSE and the wordmark move into the column
             // beside it, reading up the face as the print on the tape's own edge does.
-            val topBand = ld.height() * 0.025f
-            val botBand = ld.height() * 0.025f
-            val roomH = ld.height() - topBand - botBand
             // 28 Nov 2026, Mechack: the cover's tape as big as physically possible; it is the reference the
             // open compartment follows. Only the window shows the shell, so it is the shell's length the lid
             // limits, not its width: its sides pass behind the lid either side of the window. The window
@@ -236,10 +245,12 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // its size; the window shows its middle, the shell's ends passing behind the lid.
             chamfer = 0.014f * w
             val across = WIN_ACROSS_TALL; val alongMax = WIN_ALONG_TALL
-            k = min(roomH / alongMax, 0.334f * w / (across / 2)).let { if (mm > 0f) min(it, mm) else it }
-            val along = min(alongMax, roomH / k)
-            val lcx = ld.centerX(); val lcy = ld.top + topBand + roomH / 2
-            val ln = RectF(lcx - across / 2 * k, lcy - along / 2 * k, lcx + across / 2 * k, lcy + along / 2 * k)
+            val roomW = ld.bottom - (ld.top + chamfer + 0.13f * w)     // below the wordmark's band
+            k = min(roomW / alongMax, 0.334f * w / (across / 2)).let { if (mm > 0f) min(it, mm) else it }
+            val along = min(alongMax, roomW / k)
+            val lcx = ld.centerX()
+            val ln = RectF(lcx - across / 2 * k, ld.bottom - along * k, lcx + across / 2 * k, ld.bottom)
+            val lcy = ln.centerY()
             lens = ln
             lensR = (min(ld.width(), ld.height()) * 0.079f - chamfer).coerceAtLeast(0.02f * w) * 0.9f
             // Fanale (28 Nov 2026): the lamp's housing runs up the lid's hinge edge, the left when folded
@@ -257,11 +268,10 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // one polished outline, as an Alfa's single line runs through the whole car; the key row's edges
             // line up with Fanale's outer edge and its mirror. Hold and the battery stay on the body below.
             val inset = bl - (ld.left + chamfer)
-            chan = RectF(bl, ld.bottom + 0.038f * w, ld.right - chamfer - inset, ld.bottom + 0.228f * w)
+            chan = RectF(bl, chanCy - 0.095f * w, ld.right - chamfer - inset, chanCy + 0.095f * w)
             keys = keyRow(chan)
             keysRev = keyRow(chan, reversed = true)
-            lid = RectF(ld.left, ld.top, ld.right, chan.bottom + 0.03f * w)
-            val st = RectF(x + 0.07f * w, chan.bottom + 0.065f * w, x + 0.93f * w, chan.bottom + 0.235f * w)
+            lid = RectF(ld.left, ld.top, ld.right, lidB)
             strip(st, lamps = true)
             // 4 Dec 2026, Mechack: Mega Bass and Auto Rev looked out of place beside the keys. They are lamps
             // at Fanale's two ends now, as an Alfa's rear cluster carries its indicators at the ends of its
@@ -971,7 +981,7 @@ class Painter(ctx: Context) {
     /**
      * Visconti is the default: Alfa Romeo's green as the Fold apps use it (an approximation; Alfa
      * publishes no value), as brushed anodised metal with champagne engraving, keys and coachline.
-     * Light blue and grey were the WM-EX610's own; graphite and rosso are ours.
+     * Light blue and grey were the WM-EX610's own; graphite, rosso and ocra (Alfa's ochre, 5 Dec 2026) are ours.
      * [aniso]: the brushing stretches the highlight into a streak across the grooves.
      */
     class Finish(val stops: IntArray, val lid: IntArray, val key: IntArray, val ink: Int, val deep: Int, val chan: Int,
@@ -990,6 +1000,11 @@ class Painter(ctx: Context) {
             intArrayOf(col(0xFFF0F2F4), col(0xFF9EA5AD)), col(0xB8282E36), col(0x591E242C), col(0xFF7C838C)),
         "graphite" to Finish(intArrayOf(col(0xFF61676F), col(0xFF41474E), col(0xFF2A2E33)), intArrayOf(col(0xFF6A7078), col(0xFF474D54)),
             intArrayOf(col(0xFF8A9097), col(0xFF3E444B)), col(0xB8EBEFF3), col(0x80000000), col(0xFF25292E), true, col(0xD9EBEFF3)),
+        // 5 Dec 2026, Mechack: Alfa Romeo's ochre (Ocra GT Junior), for its richness: deep brushed ochre-gold
+        // with dark keys, as those cars wear black wheels against it (colour values approximate)
+        "ocra" to Finish(intArrayOf(col(0xFFDDA637), col(0xFFAB771C), col(0xFF5A3A09)), intArrayOf(col(0xFFE4B144), col(0xFFB07D21)),
+            intArrayOf(col(0xFF4A443D), col(0xFF15130F)), col(0xE0F6E7C4), col(0x8C2A1700), col(0xFF4A2F07), true, col(0xE6F2E3C2), false,
+            intArrayOf(col(0xFF3E2C10), col(0xFF1A1206)), aniso = true),
         "rosso" to Finish(intArrayOf(col(0xFFD2363E), col(0xFFA8141E), col(0xFF6E0A12)), intArrayOf(col(0xFFDC4048), col(0xFFB01A24)),
             intArrayOf(col(0xFFE9E4DC), col(0xFFA49C90)), col(0xCCFFF4E8), col(0x80320006), col(0xFF5E0910), true),
     )
@@ -1689,9 +1704,25 @@ class Painter(ctx: Context) {
     private fun lens(c: Canvas, G: PlayerGeom, detail: Float, lifting: Boolean) {
         val L = G.lens ?: return
         val rad = if (G.lensR > 0f) G.lensR else min(L.width(), L.height()) / 2
-        r.set(L.left - dp(2f), L.top - dp(2f), L.right + dp(2f), L.bottom + dp(2f))
-        p.shader = LinearGradient(L.left, L.top, L.right, L.bottom, intArrayOf(0xFFF4F6F8.toInt(), 0xFF8B939C.toInt(), 0xFFD9DEE3.toInt()), null, Shader.TileMode.CLAMP)
-        c.drawRoundRect(r, rad + dp(2f), rad + dp(2f), p); p.shader = null
+        if (G.chamfer > 0f) {
+            // 5 Dec 2026 (later), Mechack: the window as sleek as integrity allows. It is cut through the lid
+            // with the lid's own polished bevel, tinted to the finish and lit as the lid's chamfer is, so
+            // window and lid share one edge: one fluid line, as an Alfa's light signatures are cut into its body
+            val Fn = finish()
+            val bv = G.chamfer * 0.6f
+            val base = Fn.lid[0]
+            val lum = (0.299f * Color.red(base) + 0.587f * Color.green(base) + 0.114f * Color.blue(base)) / 255f
+            val lift = if (lum > 0.55f) 0.2f else 0.42f
+            r.set(L.left - bv, L.top - bv, L.right + bv, L.bottom + bv)
+            shade(LinearGradient(r.left + r.width() * Light.x * 0.25f, r.top + r.height() * Light.y * 0.1f, r.right, r.bottom,
+                intArrayOf(lerpColor(base, Color.WHITE, lift), lerpColor(base, Color.WHITE, lift * 0.35f), lerpColor(Fn.lid[1], Color.BLACK, 0.3f)), null, Shader.TileMode.CLAMP))
+            c.drawRoundRect(r, rad + bv, rad + bv, p); p.shader = null
+            s.strokeWidth = dp(0.8f); s.color = Color.WHITE.a(if (lum > 0.55f) 0.4f else 0.6f); c.drawRoundRect(r, rad + bv, rad + bv, s)
+        } else {
+            r.set(L.left - dp(2f), L.top - dp(2f), L.right + dp(2f), L.bottom + dp(2f))
+            shade(LinearGradient(L.left, L.top, L.right, L.bottom, intArrayOf(0xFFF4F6F8.toInt(), 0xFF8B939C.toInt(), 0xFFD9DEE3.toInt()), null, Shader.TileMode.CLAMP))
+            c.drawRoundRect(r, rad + dp(2f), rad + dp(2f), p); p.shader = null
+        }
         // 14 Nov 2026, Mechack: one tape, seen two ways. Behind the window is the open compartment exactly as
         // unfolding shows it: the same floor, the tape on the same spindles, through clear glass
         p.shader = LinearGradient(L.left, L.top, L.right, L.bottom, 0xFF3A424B.toInt(), 0xFF1D2329.toInt(), Shader.TileMode.CLAMP)

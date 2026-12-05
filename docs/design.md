@@ -303,3 +303,18 @@ Mechack, with the cover in all five finishes: the main controls looked separate 
 - **The swelling removed.** The "pulled taut" swelling of the twentieth review didn't work: with the shell wider than the lid, only its top and bottom edges showed, faint lines across the lid that read as stray seams in every finish. The single lid does more for width and solidity.
 - **The chamfer tinted to the finish.** On the light finishes (silver, blue) the near-white polish read heavy, so the lighter the metal, the less it is lifted towards white, and the cut line is softer there. Graphite, Visconti and rosso keep their bright edge.
 - **One radius family.** The battery door's corners take the window's radius.
+
+## Twenty-second review, 5 Dec: a slot onto the reels, Ocra
+
+Mechack, with a screenshot marking a narrower window and photographs of Alfa Romeo's ochre on the Giulia and Stelvio.
+
+- **A slot onto the reels.** The window narrows to the reels' width, 24 mm across (it was 34), still 80 mm long: a slim slot onto the hubs. The lid reads wider round it.
+- **Ocra.** A sixth finish, Alfa Romeo's ochre (Ocra GT Junior), chosen for its richness: deep brushed ochre-gold with the brushing's streak, and dark keys with light symbols, as the ochre cars wear black wheels against it. The values are approximate; Alfa publishes none.
+- **Clearer words.** The finish row named only Visconti and the WM-EX610, whichever finish was chosen. It now names the finish chosen and says what it is, changing as a swatch is tapped.
+
+## Twenty-third review, 5 Dec (later): one gap, a window cut like the lid
+
+Mechack, circling the face's foot on build 101 as untidy, and asking for a window as sleek as design integrity allows. He reminded us that Bauhaus and Gaudí are integral to cerniera-studio, alongside Alfa Romeo's fluidity, with photographs of Alfa's recent concepts and their slim light signatures cut into the body.
+
+- **One gap.** The foot of the face had no rhythm: the window ran almost into play's bead ring, the keys sat tight on the lid's edge, and the lid's edge sat on Hold and the battery door. The face is now laid out to one gap, as a Bauhaus grid is. The same space separates the window from the keys, the keys from the lid's foot, and the lid from the switches below. The window's foot is fixed by that gap, and the wordmark takes the band above the window.
+- **A window cut like the lid.** The window narrows to the hubs (22 mm across) and is cut through the lid with the lid's own polished bevel, tinted to the finish and lit as the chamfer is. Window and lid share one edge: one fluid line, as Alfa cuts its light signatures into the body. Its corners stay in the lid's radius family.
