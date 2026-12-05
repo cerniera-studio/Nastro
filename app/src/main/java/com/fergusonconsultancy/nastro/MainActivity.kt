@@ -63,6 +63,7 @@ class MainActivity : Activity() {
         root.addView(sheet)
         root.addView(mix)
         setContentView(root)
+        immersive()
 
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
@@ -75,6 +76,22 @@ class MainActivity : Activity() {
         start()
         Crash.report(this)
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) testHooks(root)
+    }
+
+    /**
+     * 5 Dec 2026, Mechack: no notification bar over the player. The status bar is hidden while Nastro is in
+     * front; a swipe down from the top edge shows it for a moment and it hides again by itself.
+     */
+    private fun immersive() {
+        window.insetsController?.let {
+            it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            it.hide(WindowInsets.Type.statusBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersive()
     }
 
     // ---- Debug builds only, for the windows test (19 Nov 2026) ----------------------------------

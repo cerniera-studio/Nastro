@@ -318,3 +318,12 @@ Mechack, circling the face's foot on build 101 as untidy, and asking for a windo
 
 - **One gap.** The foot of the face had no rhythm: the window ran almost into play's bead ring, the keys sat tight on the lid's edge, and the lid's edge sat on Hold and the battery door. The face is now laid out to one gap, as a Bauhaus grid is. The same space separates the window from the keys, the keys from the lid's foot, and the lid from the switches below. The window's foot is fixed by that gap, and the wordmark takes the band above the window.
 - **A window cut like the lid.** The window narrows to the hubs (22 mm across) and is cut through the lid with the lid's own polished bevel, tinted to the finish and lit as the chamfer is. Window and lid share one edge: one fluid line, as Alfa cuts its light signatures into the body. Its corners stay in the lid's radius family.
+
+## Twenty-fourth review, 5 Dec (evening): a black body, a smoked slot, a raised name
+
+Mechack, from the Kenwood CP-D7, the WM-F102 and the WM-J501:
+
+- **Black edges.** The face's body is satin black, the brushed lid set into it in an even frame, as the WM-F102's black edges hold its brushed panels. On the Fold the black runs on into the black round the cover screen, so the player's edge and the phone's are one. Hold and the battery door sit on the black, their print light.
+- **One smoked window.** The window narrows to a 13 mm slot over the spindles, in smoked glass, and Fanale's bar comes up into the same pane: its beads and the Mega Bass and Auto Rev lamps lit behind the glass's black print on the hinge side. Tape and light read as one window, as on the Kenwood. The tape keeps its size.
+- **The name on a raised bar.** NASTRO is embossed into a bar of the lid's metal standing proud of it, its edge and shadow moving with the tilt, as WALKMAN stands on the WM-J501's lid.
+- **No status bar.** Nastro hides it while in front; a swipe down from the top shows it for a moment.
