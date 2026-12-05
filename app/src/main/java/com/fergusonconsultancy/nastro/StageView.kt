@@ -257,9 +257,10 @@ class StageView(ctx: Context) : View(ctx) {
     // onSizeChanged: catch it here
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
-        if (!open && width > height) {
+        // laid out once the window has its new size, not with the size it had before the turn
+        post {
             display?.let { Light.rotation = it.rotation }
-            layoutAll(); invalidate()
+            if (!open && width > 0) { layoutAll(); invalidate() }
         }
     }
 
