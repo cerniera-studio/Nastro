@@ -1620,7 +1620,24 @@ class Painter(ctx: Context) {
      * the foot. Down the right edge, that frame is turned a quarter, so the name reads up the face and, with
      * the phone on its side, across.
      */
+    private var brBmp: Bitmap? = null
+    private var brKey = ""
+
+    /** The bridge is drawn once for its size and finish and kept, as it doesn't move (6 Dec 2026). */
     private fun bridge(c: Canvas, B: RectF, F: Finish, top: Boolean) {
+        val pad = dp(28f)
+        val key = "${B.left},${B.top},${B.width()},${B.height()},${F.lid[0]},${F.lid[1]},${F.aniso},${F.lacquer},$top"
+        if (key != brKey || brBmp == null) {
+            brBmp?.recycle()
+            val bm = Bitmap.createBitmap((B.width() + pad * 2).toInt().coerceAtLeast(1), (B.height() + pad * 2).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val cc = Canvas(bm); cc.translate(pad - B.left, pad - B.top)
+            drawBridge(cc, B, F, top)
+            brBmp = bm; brKey = key
+        }
+        brBmp?.let { c.drawBitmap(it, B.left - pad, B.top - pad, null) }
+    }
+
+    private fun drawBridge(c: Canvas, B: RectF, F: Finish, top: Boolean) {
         c.save()
         val L: Float; val D: Float
         if (top) {
@@ -1646,7 +1663,7 @@ class Painter(ctx: Context) {
         val bb = RectF(0f, 0f, L, D)
         metal(c, bb, 0f, intArrayOf(F.lid[0], F.lid[1], lerpColor(F.lid[1], F.lid[0], 0.5f)), false, F.lacquer, F.aniso)
         // the shoulder rising out of the lid: lit along its crest, turning into shade where it meets the lid
-        shade(LinearGradient(0f, 0f, 0f, sh * 1.4f, intArrayOf(Color.BLACK.a(0.38f), Color.WHITE.a(0.42f), Color.WHITE.a(0.08f), 0), floatArrayOf(0f, 0.28f, 0.6f, 1f), Shader.TileMode.CLAMP))
+        shade(LinearGradient(0f, 0f, 0f, sh * 1.4f, intArrayOf(Color.BLACK.a(0.28f), Color.WHITE.a(0.2f), Color.WHITE.a(0.04f), 0), floatArrayOf(0f, 0.3f, 0.65f, 1f), Shader.TileMode.CLAMP))
         c.drawRect(bb, p)
         // the ends, sweeping down: shaded as they turn away
         shade(LinearGradient(0f, 0f, e, 0f, intArrayOf(Color.BLACK.a(0.3f), Color.WHITE.a(0.18f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(0f, 0f, e, D, p)
@@ -1656,7 +1673,7 @@ class Painter(ctx: Context) {
         p.shader = null
         c.restore()
         // the crisp crease along the crest and round the ends
-        s.strokeWidth = dp(1.2f); s.color = Color.WHITE.a(0.55f)
+        s.strokeWidth = dp(1.1f); s.color = Color.WHITE.a(0.4f)
         val crest = Path().apply { moveTo(0f, D); cubicTo(0f, D * 0.35f, e * 0.25f, 0f, e, 0f); lineTo(L - e, 0f); cubicTo(L - e * 0.25f, 0f, L, D * 0.35f, L, D) }
         c.save(); c.translate(0f, dp(1f)); c.drawPath(crest, s); c.restore()
         s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.4f); c.drawPath(crest, s)
@@ -1665,7 +1682,10 @@ class Painter(ctx: Context) {
         // the top it reads the right way round
         c.save()
         val cyT: Float
-        if (top) { c.translate(B.left, B.top); cyT = D * 0.44f } else { c.translate(B.left, B.bottom); c.rotate(-90f); cyT = D * 0.56f }
+        // down the right edge the name reads down the face, as a book's spine does, so that with the phone
+        // on its side, the bridge along the top, it reads across the right way up
+        if (top) { c.translate(B.left, B.top) } else { c.translate(B.right, B.top); c.rotate(90f) }
+        cyT = D * 0.44f
         val fs0 = D * 0.5f
         t.typeface = mark; t.textAlign = Paint.Align.CENTER; t.shader = null; t.letterSpacing = 0.16f; t.textSize = fs0
         val maxW = (L - e * 2) * 0.86f
