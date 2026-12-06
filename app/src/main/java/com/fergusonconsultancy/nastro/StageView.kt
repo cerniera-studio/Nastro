@@ -328,7 +328,8 @@ class StageView(ctx: Context) : View(ctx) {
     private var orderNow = 0f
     private val glyphTarget get() = when (turn) { 90 -> 90f; 270 -> -90f; else -> 0f }
     // turned anticlockwise, the row's left end (rewind) would sit at the bottom: reverse it
-    private val orderTarget get() = if (turn == 90) 1f else 0f
+    // the keys swap ends where turning would put them backwards: across the face at 90, down it at 270 (6 Dec 2026)
+    private val orderTarget get() = if (turn == (if (deck?.keysDown == true) 270 else 90)) 1f else 0f
 
     private fun setTurn(t: Int) {
         turn = t

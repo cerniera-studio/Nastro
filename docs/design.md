@@ -346,3 +346,7 @@ Mechack, with a mockup and the WM-J501 again:
 Mechack: a Walkman does not rearrange itself when you turn it. On its side the cover is again the upright face turned, as on 24 Nov; the separate landscape layout of 5 Dec is gone.
 
 The bridge, as on the WM-J501 and not a plaque: the lid's own metal pressed up along its edge and running straight off it, a rounded shoulder facing the window, the ends sweeping down into the lid, its shadow on the lid. It runs down the right edge, opposite the hinge, where the tape would go in (the tape's open edge faces the hinge and its heads); turned on its side, it runs along the top. NASTRO is stamped into it in Jost at a heavy weight, big and widely spaced as WALKMAN is, bright metal with the stamping's fine slanted lines.
+
+## Twenty-eighth review, 6 Dec: three bands
+
+Mechack's markup: the face is three bands side by side along its length. The keys on the hinge side, the window centred on the lid both ways (so it sits over the tape as the tape sits on the open screen), and the bridge along the right edge, centred on the window and longer than it, its swept ends running past the window's. On its side, turning with the phone: the bridge across the top, the window, the keys along the bottom, rewind to fast forward left to right; Hold and the battery door at the end. One gap between every part; NASTRO spaced out over half the bridge's length, as WALKMAN is.

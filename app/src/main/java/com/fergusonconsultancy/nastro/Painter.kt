@@ -53,6 +53,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
     lateinit var keys: List<KeyR>
     /** The same keys in the reverse order along their channel: where they go when the row reads the other way. */
     var keysRev: List<KeyR> = emptyList()
+    /** The keys run down the face, beside the window (6 Dec 2026), not across it. */
+    var keysDown = false
     /** The touch area over the tape: the lens, or the compartment. */
     lateinit var win: RectF
     var k = 1f; var tx = 0f; var ty = 0f
@@ -271,65 +273,47 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             chamfer = 0.014f * w
             val stB = min(sb, lidBot - chamfer) - gapU * 0.5f
             val st = RectF(x + 0.08f * w, stB - 0.15f * w, x + 0.92f * w, stB)
-            val keyHalf = 0.125f * w                  // play's key with its bead ring, half its height
-            val chanCy = st.top - gapU - keyHalf
-            val winBottom = chanCy - keyHalf - gapU
-            // ld: the lid's upper part, where the window sits; the lid itself runs on round the keys (below)
-            val ld = RectF(x + fr, faceTop, x + w - fr, winBottom)
-            // 3 Dec 2026, Mechack: the tape could be longer, with room to spare below the window (the
-            // wordmark's band) and the cassette "20 to 25% smaller" than a real one. The window now runs the
-            // shell's whole length, nearly the lid's; AUTO REVERSE and the wordmark move into the column
-            // beside it, reading up the face as the print on the tape's own edge does.
-            // 28 Nov 2026, Mechack: the cover's tape as big as physically possible; it is the reference the
-            // open compartment follows. Only the window shows the shell, so it is the shell's length the lid
-            // limits, not its width: its sides pass behind the lid either side of the window. The window
-            // keeps clear of the lamp bar on the hinge edge. [mm], when given, is the most the open
-            // compartment can match (and never more than real size), so the two stay one size.
-            // 4 Dec 2026 (late), Mechack: the window follows the lid's own shape, a rectangle with the
-            // bezel's rounded corners instead of a pill, so window and lid read as one. Later the same day
-            // (from the HTC 10): the lid gets a wide polished chamfer, and the window is shorter and
-            // narrower, leaving brushed metal above and below it, so the player reads wider. The tape stays
-            // its size; the window shows its middle, the shell's ends passing behind the lid.
+            // 6 Dec 2026, Mechack's markup: three bands side by side, each running along the face's length:
+            // the keys on the hinge side, the window in the middle of the lid, and the bridge along the right
+            // edge, centred on the window and longer than it. Hold and the battery door stay at the foot. On
+            // its side the face turns with the phone: bridge along the top, window, keys along the bottom.
+            // One measure throughout: [gapU] between every part; the keys' band and the bridge's band are
+            // each a third of the lid either side of the window.
+            val ldL = x + fr; val ldR = x + w - fr
+            val inL = ldL + chamfer
+            val rT = faceTop + chamfer + gapU * 0.5f          // the length the bands may use
+            val rB = st.top - gapU
+            val ext = 0.17f * w                                // how far the bridge runs past the window at each end
             val across = WIN_ACROSS_TALL; val alongMax = WIN_ALONG_TALL
-            val roomW = ld.bottom - (ld.top + chamfer + 0.07f * w)
-            // the tape's size is set as before (a 22 mm window), so it stays one size with the open compartment
-            k = min(roomW / alongMax, 0.334f * w / 11f).let { if (mm > 0f) min(it, mm) else it }
-            val along = min(alongMax, roomW / k)
-            // 6 Dec 2026, Mechack, from the WM-J501: the bridge runs down the lid's right edge, opposite the
-            // hinge, from near the lid's top to level with the window's foot; the window is centred in what's left
-            val bD = 0.2f * w
-            val brg = RectF(ld.right - bD, faceTop + 0.05f * w, ld.right, winBottom)
-            bridge = brg; bridgeTop = false
-            val lcx = (ld.left + chamfer + brg.left) / 2
-            // 5 Dec 2026 (evening), Mechack, from the Kenwood CP-D7: narrower, smoked, and the bead bar brought
-            // up into it. One pane of smoked glass, centred on the lid: the lights' lane on the hinge side, on
-            // the glass's black print, and a slot over the spindles beside it
+            k = min((rB - rT - ext * 2) / alongMax, 0.334f * w / 11f).let { if (mm > 0f) min(it, mm) else it }
+            val along = min(alongMax, (rB - rT - ext * 2) / k)
+            // the window: one pane of smoked glass (5 Dec, from the Kenwood CP-D7), centred on the lid both ways,
+            // so it sits over the tape as the tape sits on the open screen
+            val lcx = (ldL + ldR) / 2; val lcy = (rT + rB) / 2
             val paneW = (across + WIN_LANE) * k
-            val ln = RectF(lcx - paneW / 2, ld.bottom - along * k, lcx + paneW / 2, ld.bottom)
-            val lcy = ln.centerY()
-            lens = ln
+            val ln = RectF(lcx - paneW / 2, lcy - along * k / 2, lcx + paneW / 2, lcy + along * k / 2)
+            lens = ln; win = RectF(ln)
+            val ld = RectF(ldL, faceTop, ldR, rB)
             lensR = min((min(ld.width(), ld.height()) * 0.079f - chamfer).coerceAtLeast(0.02f * w) * 0.9f, ln.width() * 0.3f)
             // Fanale (28 Nov 2026): the lamp's lane runs the window's length, on the hinge side, the left when folded
             val bb = RectF(ln.left, ln.top, ln.left + WIN_LANE * k, ln.bottom)
             val bw = bb.width()
             bar = bb; joined = true
-            val bl = ld.left + chamfer + 0.014f * w
             // the slot sits over the reels, which are 2 mm above the shell's middle
             tx = bb.right + across / 2 * k + REEL_Y * k; ty = lcy
-            win = RectF(ln)
-            // 5 Dec 2026, Mechack: the keys looked separate from the tape, an MP3 player's pad under a
-            // display, and the face lacked cohesion. One lid now holds the window, Fanale and the keys inside
-            // one polished outline, as an Alfa's single line runs through the whole car; the key row's edges
-            // line up with Fanale's outer edge and its mirror. Hold and the battery stay on the body below.
-            val inset = bl - (ld.left + chamfer)
-            chan = RectF(bl, chanCy - 0.095f * w, ld.right - chamfer - inset, chanCy + 0.095f * w)
-            keys = keyRow(chan)
-            keysRev = keyRow(chan, reversed = true)
-            lid = RectF(ld.left, lidT, ld.right, lidBot)
+            // the bridge: from a gap beyond the window to the lid's right edge, running off it, and longer than
+            // the window by [ext] at each end, its swept ends rising past the window's
+            val brL = ln.right + gapU * 1.6f
+            bridge = RectF(brL, ln.top - ext, ldR, ln.bottom + ext); bridgeTop = false
+            // the keys: a band as wide as the bridge's, on the hinge side, its keys spread along the window's
+            // length, top to foot rewind, play, stop, fast forward (left to right, on its side)
+            val kcx = (inL + ln.left - gapU) / 2
+            val half = min(0.125f * w, (ln.left - gapU - inL) / 2)
+            chan = RectF(kcx - half, ln.top, kcx + half, ln.bottom)
+            keys = keyColumn(chan); keysRev = keyColumn(chan, reversed = true); keysDown = true
+            lid = RectF(ldL, lidT, ldR, lidBot)
             strip(st, lamps = true)
-            // 4 Dec 2026, Mechack: Mega Bass and Auto Rev looked out of place beside the keys. They are lamps
-            // at Fanale's two ends now, as an Alfa's rear cluster carries its indicators at the ends of its
-            // light, and the bead bar is shortened between them
+            // 4 Dec 2026, Mechack: Mega Bass and Auto Rev are lamps at the lane's two ends
             val kl = bw * 4.2f
             legends = listOf(
                 Legend("megaBass", "MEGA BASS", bb.left, bb.top, bw, kl),
@@ -338,7 +322,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             beads = RectF(bb.left, bb.top + kl + bw * 0.35f, bb.right, bb.bottom - kl - bw * 0.35f)
             // the volume wheel stands proud of the body's edge; full-bleed, it emerges from the screen's edge
             val wr = bleed?.right ?: (x + w)
-            wheel = RectF(wr - 0.03f * w, ld.top + ld.height() * 0.08f, wr + 0.015f * w, ld.top + ld.height() * 0.08f + 0.36f * w)
+            wheel = RectF(wr - 0.03f * w, faceTop + 0.06f * w, wr + 0.015f * w, faceTop + 0.06f * w + 0.36f * w)
         }
 
         /** [v] held between [lo] and [hi]; the middle of the two when there is no room between them. */
@@ -449,6 +433,20 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          * Four round keys, spaced to be found blind as the WM-EX610's were; play the largest,
          * with room round it for its ring of beads.
          */
+        /** The keys down a band beside the window, top to foot (6 Dec 2026); spaced as [keyRow] spaces them. */
+        fun keyColumn(chan: RectF, reversed: Boolean = false): List<KeyR> {
+            val scale = floatArrayOf(1f, 1.22f, 1f, 1f).let { if (reversed) it.reversedArray() else it }
+            val order = listOf(Deck.Key.REW, Deck.Key.PLAY, Deck.Key.STOP, Deck.Key.FF).let { if (reversed) it.reversed() else it }
+            val d = minOf(chan.width() * 0.61f, chan.height() / 5.7f)
+            val gap = (chan.height() - scale.sum() * d) / 5
+            var ky = chan.top + gap
+            val cx = chan.centerX()
+            return order.mapIndexed { i, key ->
+                val kd = d * scale[i]
+                KeyR(key, RectF(cx - kd / 2, ky, cx + kd / 2, ky + kd)).also { ky += kd + gap }
+            }
+        }
+
         fun keyRow(chan: RectF, reversed: Boolean = false): List<KeyR> {
             val scale = floatArrayOf(1f, 1.22f, 1f, 1f).let { if (reversed) it.reversedArray() else it }
             val order = listOf(Deck.Key.REW, Deck.Key.PLAY, Deck.Key.STOP, Deck.Key.FF).let { if (reversed) it.reversed() else it }
@@ -1690,6 +1688,8 @@ class Painter(ctx: Context) {
         t.typeface = mark; t.textAlign = Paint.Align.CENTER; t.shader = null; t.letterSpacing = 0.16f; t.textSize = fs0
         val maxW = (L - e * 2) * 0.86f
         val tw0 = t.measureText("NASTRO"); if (tw0 > maxW) t.textSize = fs0 * maxW / tw0
+        // spaced out as WALKMAN is, the name spanning over half the bridge's length
+        run { var ls = 0.16f; while (ls < 0.6f && t.measureText("NASTRO") < L * 0.56f) { ls += 0.02f; t.letterSpacing = ls } }
         val fs = t.textSize; val tw = t.measureText("NASTRO")
         val bx = L / 2; val by = cyT + fs * 0.36f
         // the stamping stands proud: its shadow on the outer side, its lit edge on the shoulder's side
