@@ -340,3 +340,9 @@ Mechack, with a mockup and the WM-J501 again:
 
 - **Landscape.** On its side the cover no longer shows the upright face turned (the Duoman idea of 24 Nov). It is laid out for the wide screen: the bridge above the window, the window with its lights along its foot, the keys right underneath and as long as the window, and Hold and the battery door in a column at the right, where the keys stood. Upright is unchanged.
 - **The bridge.** Not a badge laid on the lid but the lid's own metal pressed up, as the WM-J501's: the same brushed top face, a darker front face for its depth, a crisp lit crease, its shadow on the lid, nearly the lid's width. NASTRO is stamped big and bold in bright metal with fine stamping lines.
+
+## Twenty-seventh review, 6 Dec: one face; the bridge along the lid's edge
+
+Mechack: a Walkman does not rearrange itself when you turn it. On its side the cover is again the upright face turned, as on 24 Nov; the separate landscape layout of 5 Dec is gone.
+
+The bridge, as on the WM-J501 and not a plaque: the lid's own metal pressed up along its edge and running straight off it, a rounded shoulder facing the window, the ends sweeping down into the lid, its shadow on the lid. It runs down the right edge, opposite the hinge, where the tape would go in (the tape's open edge faces the hinge and its heads); turned on its side, it runs along the top. NASTRO is stamped into it in Jost at a heavy weight, big and widely spaced as WALKMAN is, bright metal with the stamping's fine slanted lines.

@@ -93,6 +93,13 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
     var joined = false
     /** The band above the window that the wordmark's bridge stands in (5 Dec 2026, night). */
     var nameBand: RectF? = null
+    /**
+     * The bridge (6 Dec 2026), from the WM-J501: the lid's own metal pressed up along one edge, running off
+     * that edge, NASTRO stamped into it. Upright it runs down the lid's right edge, opposite the hinge, where
+     * a tape would go in, so on its side it is along the top. [bridgeTop]: its edge is the top, not the right.
+     */
+    var bridge: RectF? = null
+    var bridgeTop = false
     val wide get() = rot == 0f
 
     /** A point in the cassette's own millimetres, on screen. */
@@ -175,7 +182,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             beads = RectF(bb.left + kl + bh * 0.35f, bb.top, bb.right - kl - bh * 0.35f, bb.bottom)
             // the reels are 2 mm above the shell's middle; lying flat, the slot sits over them
             tx = ln.centerX(); ty = ln.top + WIN_ACROSS_TALL / 2 * k - REEL_Y * k
-            nameBand = RectF(ln.left, cT, ln.right, ln.top)
+            bridge = RectF(ln.left - 0.04f * h, lidT, ln.right + 0.04f * h, ln.top - gapU * 0.6f); bridgeTop = true
             // the keys, right under the window and as long as it
             chan = RectF(ln.left, chanCy - 0.095f * h, ln.right, chanCy + 0.095f * h)
             keys = keyRow(chan); keysRev = keyRow(chan, reversed = true)
@@ -284,11 +291,16 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             // narrower, leaving brushed metal above and below it, so the player reads wider. The tape stays
             // its size; the window shows its middle, the shell's ends passing behind the lid.
             val across = WIN_ACROSS_TALL; val alongMax = WIN_ALONG_TALL
-            val roomW = ld.bottom - (ld.top + chamfer + 0.15f * w)     // below the wordmark's raised bar
+            val roomW = ld.bottom - (ld.top + chamfer + 0.07f * w)
             // the tape's size is set as before (a 22 mm window), so it stays one size with the open compartment
             k = min(roomW / alongMax, 0.334f * w / 11f).let { if (mm > 0f) min(it, mm) else it }
             val along = min(alongMax, roomW / k)
-            val lcx = ld.centerX()
+            // 6 Dec 2026, Mechack, from the WM-J501: the bridge runs down the lid's right edge, opposite the
+            // hinge, from near the lid's top to level with the window's foot; the window is centred in what's left
+            val bD = 0.2f * w
+            val brg = RectF(ld.right - bD, faceTop + 0.05f * w, ld.right, winBottom)
+            bridge = brg; bridgeTop = false
+            val lcx = (ld.left + chamfer + brg.left) / 2
             // 5 Dec 2026 (evening), Mechack, from the Kenwood CP-D7: narrower, smoked, and the bead bar brought
             // up into it. One pane of smoked glass, centred on the lid: the lights' lane on the hinge side, on
             // the glass's black print, and a slot over the spindles beside it
@@ -314,7 +326,6 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             keys = keyRow(chan)
             keysRev = keyRow(chan, reversed = true)
             lid = RectF(ld.left, lidT, ld.right, lidBot)
-            nameBand = RectF(ld.left, faceTop + chamfer, ld.right, ln.top)
             strip(st, lamps = true)
             // 4 Dec 2026, Mechack: Mega Bass and Auto Rev looked out of place beside the keys. They are lamps
             // at Fanale's two ends now, as an Alfa's rear cluster carries its indicators at the ends of its
@@ -1557,20 +1568,14 @@ class Painter(ctx: Context) {
         G.bar?.let { if (!G.joined) fanale(c, G, it, detail, live) }
 
         val Ln = G.lens
-        // 5 Dec 2026 (evening), Mechack, from the WM-J501: the wordmark stands on a raised bar of the lid's
-        // own metal, embossed into it, so the name gives the player depth rather than being printed on it
-        if (G.nameBand == null || Ln == null) {
+        // the wordmark: on the bridge where there is one (6 Dec 2026), else the earlier bar
+        val Bq = G.bridge
+        if (Bq != null) bridge(c, Bq, F, G.bridgeTop)
+        else {
             val fw = min(G.u * 0.1f, dp(40f))
             val cy = Ld.bottom - Ld.height() * 0.075f - fw * 0.36f
             val pw = min(Ld.width() * 0.5f, fw * 8.4f)
             nameBar(c, RectF(Ld.centerX() - pw / 2, cy - fw * 0.95f, Ld.centerX() + pw / 2, cy + fw * 0.95f), fw, F)
-        } else {
-            // as on the WM-J501, the bridge runs nearly the lid's width and the name nearly fills it
-            val nb = G.nameBand!!
-            val ph = min(nb.height() * 0.62f, G.u * 0.15f)
-            val pw = if (G.wide) min(nb.width(), ph * 8.5f) else min(Ld.width() - G.chamfer * 2 - G.u * 0.08f, ph * 8.5f)
-            val cy = nb.centerY()
-            nameBar(c, RectF(nb.centerX() - pw / 2, cy - ph / 2, nb.centerX() + pw / 2, cy + ph / 2), ph * 0.62f, F, !G.wide)
         }
         // 28 Nov 2026: the pill is too narrow to read a card in, so the J-card slides up over the lid
         Deck.tape?.let { tape -> if (live.jcard > 0.001f) {
@@ -1598,6 +1603,111 @@ class Painter(ctx: Context) {
      * it, its ends rounded, its top edge catching the light and its shadow falling below, as the tilt moves
      * them. NASTRO is embossed into it: each letter lit on its upper edge and shaded on its lower.
      */
+    /** The wordmark's face (6 Dec 2026): Jost, bold and geometric, as WALKMAN's letters are. */
+    private val mark: Typeface = runCatching {
+        Typeface.Builder(ctx.assets, "fonts/Jost.ttf").setFontVariationSettings("'wght' 780").build()
+    }.getOrNull() ?: Typeface.DEFAULT_BOLD
+
+    /**
+     * The bridge (6 Dec 2026), Mechack, the WM-J501 again: not a plaque. The lid's own metal is pressed up
+     * along its edge and runs straight off it; on the side facing the window it rises in a rounded shoulder,
+     * and its two ends sweep down into the lid in broad curves. Its flat top is the lid's brushed metal; the
+     * shoulder and the ends catch the light; its shadow falls on the lid beside it. NASTRO is stamped into
+     * the flat, big and bold and widely spaced, as WALKMAN is: letters standing proud in bright metal, lit on
+     * one edge, shaded on the other, with the fine lines of the stamping across them.
+     *
+     * Drawn in its own frame: along its length left to right, the shoulder at the top and the lid's edge at
+     * the foot. Down the right edge, that frame is turned a quarter, so the name reads up the face and, with
+     * the phone on its side, across.
+     */
+    private var brBmp: Bitmap? = null
+    private var brKey = ""
+
+    /** The bridge is drawn once for its size and finish and kept, as it doesn't move (6 Dec 2026). */
+    private fun bridge(c: Canvas, B: RectF, F: Finish, top: Boolean) {
+        val pad = dp(28f)
+        val key = "${B.left},${B.top},${B.width()},${B.height()},${F.lid[0]},${F.lid[1]},${F.aniso},${F.lacquer},$top"
+        if (key != brKey || brBmp == null) {
+            brBmp?.recycle()
+            val bm = Bitmap.createBitmap((B.width() + pad * 2).toInt().coerceAtLeast(1), (B.height() + pad * 2).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val cc = Canvas(bm); cc.translate(pad - B.left, pad - B.top)
+            drawBridge(cc, B, F, top)
+            brBmp = bm; brKey = key
+        }
+        brBmp?.let { c.drawBitmap(it, B.left - pad, B.top - pad, null) }
+    }
+
+    private fun drawBridge(c: Canvas, B: RectF, F: Finish, top: Boolean) {
+        c.save()
+        val L: Float; val D: Float
+        if (top) {
+            // along the top: the lid's edge at the top, so the frame is flipped top to bottom
+            L = B.width(); D = B.height(); c.translate(B.left, B.bottom); c.scale(1f, -1f)
+        } else {
+            L = B.height(); D = B.width(); c.translate(B.left, B.bottom); c.rotate(-90f)
+        }
+        // the outline: square where it runs off the lid's edge (y = D), curved where it rises out of the lid
+        val e = min(D * 0.9f, L * 0.2f)       // the ends' sweep
+        val sh = D * 0.3f                       // the shoulder's radius
+        val bp = Path().apply {
+            moveTo(0f, D)
+            cubicTo(0f, D * 0.35f, e * 0.25f, 0f, e, 0f)
+            lineTo(L - e, 0f)
+            cubicTo(L - e * 0.25f, 0f, L, D * 0.35f, L, D)
+            close()
+        }
+        // its shadow on the lid beside it
+        fill(Color.BLACK.a(0.5f)); p.setShadowLayer(dp(12f), 0f, -dp(6f), Color.BLACK.a(0.6f)); c.drawPath(bp, p); p.clearShadowLayer()
+        c.save(); c.clipPath(bp)
+        // its flat top: the lid's own metal, brushed along its length (as the lid is, upright)
+        val bb = RectF(0f, 0f, L, D)
+        metal(c, bb, 0f, intArrayOf(F.lid[0], F.lid[1], lerpColor(F.lid[1], F.lid[0], 0.5f)), false, F.lacquer, F.aniso)
+        // the shoulder rising out of the lid: lit along its crest, turning into shade where it meets the lid
+        shade(LinearGradient(0f, 0f, 0f, sh * 1.4f, intArrayOf(Color.BLACK.a(0.28f), Color.WHITE.a(0.2f), Color.WHITE.a(0.04f), 0), floatArrayOf(0f, 0.3f, 0.65f, 1f), Shader.TileMode.CLAMP))
+        c.drawRect(bb, p)
+        // the ends, sweeping down: shaded as they turn away
+        shade(LinearGradient(0f, 0f, e, 0f, intArrayOf(Color.BLACK.a(0.3f), Color.WHITE.a(0.18f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(0f, 0f, e, D, p)
+        shade(LinearGradient(L, 0f, L - e, 0f, intArrayOf(Color.BLACK.a(0.4f), Color.WHITE.a(0.1f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(L - e, 0f, L, D, p)
+        // the lid's edge catching the light where the bridge runs off it
+        shade(LinearGradient(0f, D - dp(3f), 0f, D, intArrayOf(0, Color.WHITE.a(0.35f)), null, Shader.TileMode.CLAMP)); c.drawRect(0f, D - dp(3f), L, D, p)
+        p.shader = null
+        c.restore()
+        // the crisp crease along the crest and round the ends
+        s.strokeWidth = dp(1.1f); s.color = Color.WHITE.a(0.4f)
+        val crest = Path().apply { moveTo(0f, D); cubicTo(0f, D * 0.35f, e * 0.25f, 0f, e, 0f); lineTo(L - e, 0f); cubicTo(L - e * 0.25f, 0f, L, D * 0.35f, L, D) }
+        c.save(); c.translate(0f, dp(1f)); c.drawPath(crest, s); c.restore()
+        s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.4f); c.drawPath(crest, s)
+        c.restore()
+        // NASTRO, stamped: big, bold, widely spaced, centred on the flat; in a frame of its own so that along
+        // the top it reads the right way round
+        c.save()
+        val cyT: Float
+        // down the right edge the name reads down the face, as a book's spine does, so that with the phone
+        // on its side, the bridge along the top, it reads across the right way up
+        if (top) { c.translate(B.left, B.top) } else { c.translate(B.right, B.top); c.rotate(90f) }
+        cyT = D * 0.44f
+        val fs0 = D * 0.5f
+        t.typeface = mark; t.textAlign = Paint.Align.CENTER; t.shader = null; t.letterSpacing = 0.16f; t.textSize = fs0
+        val maxW = (L - e * 2) * 0.86f
+        val tw0 = t.measureText("NASTRO"); if (tw0 > maxW) t.textSize = fs0 * maxW / tw0
+        val fs = t.textSize; val tw = t.measureText("NASTRO")
+        val bx = L / 2; val by = cyT + fs * 0.36f
+        // the stamping stands proud: its shadow on the outer side, its lit edge on the shoulder's side
+        t.color = Color.BLACK.a(0.55f); c.drawText("NASTRO", bx, by + dp(2.2f), t)
+        t.color = Color.WHITE.a(0.8f); c.drawText("NASTRO", bx, by - dp(1.1f), t)
+        t.shader = LinearGradient(0f, by - fs * 0.75f, 0f, by, intArrayOf(0xFFF5F6F7.toInt(), 0xFFBFC4C9.toInt(), 0xFFE6E9EC.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        c.drawText("NASTRO", bx, by, t); t.shader = null
+        // the fine lines of the stamping, across the letters on the slant
+        val tp = Path(); t.getTextPath("NASTRO", 0, 6, bx, by, tp)
+        c.save(); c.clipPath(tp)
+        s.strokeWidth = max(dp(0.6f), fs * 0.012f); s.color = Color.BLACK.a(0.14f)
+        val stp = max(dp(2f), fs * 0.05f)
+        var lx = bx - tw / 2 - fs; while (lx < bx + tw / 2 + fs) { c.drawLine(lx, by + dp(2f), lx + fs, by - fs, s); lx += stp }
+        c.restore()
+        t.letterSpacing = 0f; t.textAlign = Paint.Align.LEFT
+        c.restore()
+    }
+
     private fun nameBar(c: Canvas, P: RectF, fw: Float, F: Finish, vertical: Boolean = true) {
         // 5 Dec 2026 (night), Mechack, the WM-J501 again: not a badge laid on the lid but the lid's own metal
         // pressed up into a bridge. Its top face is the lid's brushed metal, the same tone, flat; its front

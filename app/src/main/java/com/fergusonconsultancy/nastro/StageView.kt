@@ -227,9 +227,13 @@ class StageView(ctx: Context) : View(ctx) {
         // near-square inner screen could put on the wrong side of a ratio
         val nowOpen = onMainScreen(w, h)
         display?.let { Light.rotation = it.rotation }
-        // 5 Dec 2026 (night), Mechack: folded and on its side, the face is laid out for the landscape screen
-        // (the keys under the window, Hold and the battery door at the end) instead of the upright face turned
-        setTurn(0)
+        // folded and turned on its side, the face turns with the phone rather than re-laying itself out
+        val rot = display?.rotation ?: android.view.Surface.ROTATION_0
+        setTurn(if (!nowOpen && w > h) when (rot) {
+            android.view.Surface.ROTATION_90 -> 90
+            android.view.Surface.ROTATION_270 -> 270
+            else -> 0
+        } else 0)
         // The crease runs down the inner screen's upright centre; turned on its side it runs
         // across. Then the open Walkman is laid out across it, everything still upright (11 Nov 2026:
         // turning the whole frame sideways left the type and the tape on their sides)
@@ -257,10 +261,9 @@ class StageView(ctx: Context) : View(ctx) {
     // onSizeChanged: catch it here
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
-        // laid out once the window has its new size, not with the size it had before the turn
-        post {
-            display?.let { Light.rotation = it.rotation }
-            if (!open && width > 0) { layoutAll(); invalidate() }
+        if (!open && width > height) {
+            val t = when (display?.rotation) { android.view.Surface.ROTATION_90 -> 90; android.view.Surface.ROTATION_270 -> 270; else -> 0 }
+            if (t != turn) { setTurn(t); layoutAll(); invalidate() }
         }
     }
 
@@ -404,9 +407,7 @@ class StageView(ctx: Context) : View(ctx) {
             // phone reports its screens' density, as a share of the screen's height where it doesn't)
             val rk = realK()
             val mf = Prefs.tapeF("mainMaxF")
-            // the share is of the screen's long side, which is its height upright: on its side the cover is no
-            // longer turned, so the long side is its width (5 Dec 2026)
-            var cap = if (rk > 0f && mf > 0f) mf * rk else Prefs.tapeF("mainMax") * max(Wf, Hf)
+            var cap = if (rk > 0f && mf > 0f) mf * rk else Prefs.tapeF("mainMax") * Hf
             if (rk > 0f) cap = if (cap > 0f) min(cap, rk) else rk
             deck = PlayerGeom.face(L + g + off, T + g, W - g * 2, H - g * 2, bleed, cap)
             if (H > W) deck?.let {
