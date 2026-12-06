@@ -289,7 +289,10 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             val along = min(alongMax, (rB - rT - ext * 2) / k)
             // the window: one pane of smoked glass (5 Dec, from the Kenwood CP-D7), centred on the lid both ways,
             // so it sits over the tape as the tape sits on the open screen
-            val lcx = (ldL + ldR) / 2; val lcy = (rT + rB) / 2
+            // centred on the whole lid, as near as the bridge's ends and the foot allow
+            val lcx = (ldL + ldR) / 2
+            val halfRun = along * k / 2 + ext
+            val lcy = ((lidT + lidBot) / 2).coerceIn(rT + halfRun, max(rT + halfRun, rB - halfRun))
             val paneW = (across + WIN_LANE) * k
             val ln = RectF(lcx - paneW / 2, lcy - along * k / 2, lcx + paneW / 2, lcy + along * k / 2)
             lens = ln; win = RectF(ln)
