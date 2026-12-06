@@ -350,3 +350,11 @@ The bridge, as on the WM-J501 and not a plaque: the lid's own metal pressed up a
 ## Twenty-eighth review, 6 Dec: three bands
 
 Mechack's markup: the face is three bands side by side along its length. The keys on the hinge side, the window centred on the lid both ways (so it sits over the tape as the tape sits on the open screen), and the bridge along the right edge, centred on the window and longer than it, its swept ends running past the window's. On its side, turning with the phone: the bridge across the top, the window, the keys along the bottom, rewind to fast forward left to right; Hold and the battery door at the end. One gap between every part; NASTRO spaced out over half the bridge's length, as WALKMAN is.
+
+## Twenty-ninth review, 6 Dec (evening): the family's name, a machined wheel, the compartment under the lid
+
+- **NASTRO in Italiana**, the studio's naming face, as every cerniera-studio app's name is set (Mechack, after Luxman's lettering). Stamped, it is given a little body. Nudged towards the bridge's upper end.
+- **The bridge is even end for end**: one end's shading was lighter, which made it look fuller.
+- **The window** narrows to an 11 mm slot and its smoke darkens.
+- **The volume wheel** is machined: a satin champagne-aluminium drum, diamond-knurled, rolling with the volume, polished bevels, a glint that moves with the tilt, a black slot where it leaves the body.
+- **Open, the compartment's rim rises to where the cover's lid begins**, so unfolding shows the hole the lid covered, edge for edge; the floor above the tape shows the motor. The shelf's tray rises with it, so the empty panel above the shelf is gone, and the tapes slide under the tray's lips instead of being cut off.

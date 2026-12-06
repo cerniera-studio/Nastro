@@ -75,6 +75,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
     var cell: RectF? = null
     /** Upright and open: mm of drive showing beyond each end of the tape (the motor, the gears). */
     var ends = 0f
+    /** The compartment's floor above the tape when it reaches up to the lid's top edge (6 Dec 2026). */
+    var endsTop = 0f
     var radius = 0f
     /** The player's body: the whole screen (or half) when it runs full-bleed, else its own shape. */
     var body = RectF()
@@ -122,7 +124,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          * 5 Dec 2026 (evening), from the Kenwood CP-D7: a slot of smoked glass over the spindles, with Fanale's
          * lane inside the same pane. [WIN_ACROSS_TALL] is the tape's part, [WIN_LANE] the lights'.
          */
-        const val WIN_ACROSS_TALL = 13f
+        const val WIN_ACROSS_TALL = 11f
         const val WIN_LANE = 4.6f
         const val WIN_ALONG_TALL = 80f
         const val WIN_ALONG = 80f
@@ -325,7 +327,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             beads = RectF(bb.left, bb.top + kl + bw * 0.35f, bb.right, bb.bottom - kl - bw * 0.35f)
             // the volume wheel stands proud of the body's edge; full-bleed, it emerges from the screen's edge
             val wr = bleed?.right ?: (x + w)
-            wheel = RectF(wr - 0.03f * w, faceTop + 0.06f * w, wr + 0.015f * w, faceTop + 0.06f * w + 0.36f * w)
+            wheel = RectF(wr - 0.042f * w, faceTop + 0.06f * w, wr + 0.012f * w, faceTop + 0.06f * w + 0.36f * w)
         }
 
         /** [v] held between [lo] and [hi]; the middle of the two when there is no room between them. */
@@ -337,8 +339,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          * [mm] is the screen's pixels per millimetre: the tape is drawn at its real size where it fits,
          * so the phone itself becomes the Walkman.
          */
-        fun bay(x: Float, y: Float, w: Float, h: Float, bleed: RectF? = null, mm: Float = 0f, cy: Float = -1f): PlayerGeom =
-            if (w > h * 1.05f) bayWide(x, y, w, h, bleed, mm) else bayTall(x, y, w, h, bleed, mm, cy)
+        fun bay(x: Float, y: Float, w: Float, h: Float, bleed: RectF? = null, mm: Float = 0f, cy: Float = -1f, lidTop: Float = -1f): PlayerGeom =
+            if (w > h * 1.05f) bayWide(x, y, w, h, bleed, mm) else bayTall(x, y, w, h, bleed, mm, cy, lidTop)
 
         private fun PlayerGeom.noFace() {
             lcd = RectF(); chan = RectF(); keys = emptyList(); keyPlate = null; legends = emptyList(); hold = null; wheel = null; battery = null
@@ -359,7 +361,7 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
         private const val GAP = 3f          // mm of body between the two holes
         const val LIP = 1.8f                // mm: each hole's raised lip
 
-        private fun bayTall(x: Float, y: Float, w: Float, h: Float, bleed: RectF?, mm: Float, cy: Float = -1f): PlayerGeom = PlayerGeom(Kind.BAY, x, w).apply {
+        private fun bayTall(x: Float, y: Float, w: Float, h: Float, bleed: RectF?, mm: Float, cy: Float = -1f, lidTop: Float = -1f): PlayerGeom = PlayerGeom(Kind.BAY, x, w).apply {
             this.y = y; this.h = h
             noFace()
             radius = if (bleed != null) 0f else w * 0.08f
@@ -393,6 +395,13 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             cell = cl; battery = RectF(cl)
             // the tape's open edge and the heads face the hinge (the crease), as in a real player
             tx = c.left + (CLEAR + HEADS + CH / 2) * k; ty = c.centerY()
+            endsTop = ends
+            // 6 Dec 2026, Mechack: the compartment's rim rises to where the cover's lid begins, so opening
+            // the phone shows the hole the lid covered, edge for edge; the tape stays behind the window
+            if (lidTop >= 0f) {
+                val newTop = (lidTop + LIP * k).coerceAtLeast((bleed?.top ?: y) + LIP * k)
+                if (newTop < c.top) { endsTop = ends + (c.top - newTop) / k; c.top = newTop }
+            }
             win = RectF(c)
         }
 
@@ -1604,23 +1613,12 @@ class Painter(ctx: Context) {
      * it, its ends rounded, its top edge catching the light and its shadow falling below, as the tilt moves
      * them. NASTRO is embossed into it: each letter lit on its upper edge and shaded on its lower.
      */
-    /** The wordmark's face (6 Dec 2026): Jost, bold and geometric, as WALKMAN's letters are. */
-    private val mark: Typeface = runCatching {
-        Typeface.Builder(ctx.assets, "fonts/Jost.ttf").setFontVariationSettings("'wght' 780").build()
-    }.getOrNull() ?: Typeface.DEFAULT_BOLD
-
     /**
-     * The bridge (6 Dec 2026), Mechack, the WM-J501 again: not a plaque. The lid's own metal is pressed up
-     * along its edge and runs straight off it; on the side facing the window it rises in a rounded shoulder,
-     * and its two ends sweep down into the lid in broad curves. Its flat top is the lid's brushed metal; the
-     * shoulder and the ends catch the light; its shadow falls on the lid beside it. NASTRO is stamped into
-     * the flat, big and bold and widely spaced, as WALKMAN is: letters standing proud in bright metal, lit on
-     * one edge, shaded on the other, with the fine lines of the stamping across them.
-     *
-     * Drawn in its own frame: along its length left to right, the shoulder at the top and the lid's edge at
-     * the foot. Down the right edge, that frame is turned a quarter, so the name reads up the face and, with
-     * the phone on its side, across.
+     * The wordmark's face (6 Dec 2026, evening), Mechack, after Luxman: Italiana, the studio's own naming
+     * face, as every cerniera-studio app's name is set, so Nastro's name is one of the family's.
      */
+    private val mark: Typeface = runCatching { Typeface.createFromAsset(ctx.assets, "fonts/Italiana.ttf") }.getOrDefault(Typeface.SERIF)
+
     private var brBmp: Bitmap? = null
     private var brKey = ""
 
@@ -1662,13 +1660,18 @@ class Painter(ctx: Context) {
         c.save(); c.clipPath(bp)
         // its flat top: the lid's own metal, brushed along its length (as the lid is, upright)
         val bb = RectF(0f, 0f, L, D)
-        metal(c, bb, 0f, intArrayOf(F.lid[0], F.lid[1], lerpColor(F.lid[1], F.lid[0], 0.5f)), false, F.lacquer, F.aniso)
+        // the same along its whole length, end for end (6 Dec 2026: one end looked fuller than the other)
+        shade(LinearGradient(0f, 0f, 0f, D, intArrayOf(lerpColor(F.lid[0], Color.WHITE, 0.06f), F.lid[0], F.lid[1]), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
+        c.drawRect(bb, p); p.shader = null
+        val bm = brush(max(L, D).toInt() + 2)
+        p.alpha = if (F.aniso) 242 else 190
+        c.drawBitmap(bm, Rect(0, 0, L.toInt() + 1, D.toInt() + 1), bb, p); p.alpha = 255
         // the shoulder rising out of the lid: lit along its crest, turning into shade where it meets the lid
         shade(LinearGradient(0f, 0f, 0f, sh * 1.4f, intArrayOf(Color.BLACK.a(0.28f), Color.WHITE.a(0.2f), Color.WHITE.a(0.04f), 0), floatArrayOf(0f, 0.3f, 0.65f, 1f), Shader.TileMode.CLAMP))
         c.drawRect(bb, p)
         // the ends, sweeping down: shaded as they turn away
-        shade(LinearGradient(0f, 0f, e, 0f, intArrayOf(Color.BLACK.a(0.3f), Color.WHITE.a(0.18f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(0f, 0f, e, D, p)
-        shade(LinearGradient(L, 0f, L - e, 0f, intArrayOf(Color.BLACK.a(0.4f), Color.WHITE.a(0.1f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(L - e, 0f, L, D, p)
+        shade(LinearGradient(0f, 0f, e, 0f, intArrayOf(Color.BLACK.a(0.34f), Color.WHITE.a(0.12f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(0f, 0f, e, D, p)
+        shade(LinearGradient(L, 0f, L - e, 0f, intArrayOf(Color.BLACK.a(0.34f), Color.WHITE.a(0.12f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(L - e, 0f, L, D, p)
         // the lid's edge catching the light where the bridge runs off it
         shade(LinearGradient(0f, D - dp(3f), 0f, D, intArrayOf(0, Color.WHITE.a(0.35f)), null, Shader.TileMode.CLAMP)); c.drawRect(0f, D - dp(3f), L, D, p)
         p.shader = null
@@ -1687,14 +1690,17 @@ class Painter(ctx: Context) {
         // on its side, the bridge along the top, it reads across the right way up
         if (top) { c.translate(B.left, B.top) } else { c.translate(B.right, B.top); c.rotate(90f) }
         cyT = D * 0.44f
-        val fs0 = D * 0.5f
+        val fs0 = D * 0.56f
         t.typeface = mark; t.textAlign = Paint.Align.CENTER; t.shader = null; t.letterSpacing = 0.16f; t.textSize = fs0
+        // Italiana is a fine-lined face: stamped, it is given a little more body, as a die's edge thickens a letter
+        t.style = Paint.Style.FILL_AND_STROKE; t.strokeWidth = fs0 * 0.022f
         val maxW = (L - e * 2) * 0.86f
         val tw0 = t.measureText("NASTRO"); if (tw0 > maxW) t.textSize = fs0 * maxW / tw0
         // spaced out as WALKMAN is, the name spanning over half the bridge's length
         run { var ls = 0.16f; while (ls < 0.6f && t.measureText("NASTRO") < L * 0.56f) { ls += 0.02f; t.letterSpacing = ls } }
         val fs = t.textSize; val tw = t.measureText("NASTRO")
-        val bx = L / 2; val by = cyT + fs * 0.36f
+        // 6 Dec 2026, Mechack: nudged towards the bridge's upper end (left, on its side), clear of the crest
+        val bx = L / 2 - L * 0.035f; val by = cyT + fs * 0.36f
         // the stamping stands proud: its shadow on the outer side, its lit edge on the shoulder's side
         t.color = Color.BLACK.a(0.55f); c.drawText("NASTRO", bx, by + dp(2.2f), t)
         t.color = Color.WHITE.a(0.8f); c.drawText("NASTRO", bx, by - dp(1.1f), t)
@@ -1707,7 +1713,7 @@ class Painter(ctx: Context) {
         val stp = max(dp(2f), fs * 0.05f)
         var lx = bx - tw / 2 - fs; while (lx < bx + tw / 2 + fs) { c.drawLine(lx, by + dp(2f), lx + fs, by - fs, s); lx += stp }
         c.restore()
-        t.letterSpacing = 0f; t.textAlign = Paint.Align.LEFT
+        t.letterSpacing = 0f; t.textAlign = Paint.Align.LEFT; t.style = Paint.Style.FILL; t.strokeWidth = 0f
         c.restore()
     }
 
@@ -1969,7 +1975,7 @@ class Painter(ctx: Context) {
         }
         // 5 Dec 2026 (evening), Mechack, from the Kenwood CP-D7: smoked glass. The spindles and the hubs show
         // through it dimly, bronze-dark, as through a car's tinted glass
-        fill(0xFF0E0B08.toInt().a(0.64f)); c.drawRect(L, p)
+        fill(0xFF0B0907.toInt().a(0.74f)); c.drawRect(L, p)
         G.bar?.let { B -> if (G.joined) {
             // the lights' lane: the glass's black print on its hinge side, Fanale's beads and its two lamps
             // lit behind it, so tape and light read as one window
@@ -2084,22 +2090,47 @@ class Painter(ctx: Context) {
     }
 
     /** A knurled wheel standing proud of the body edge; its ribs move with the volume. */
+    /**
+     * The volume wheel (6 Dec 2026), Mechack: flat and cheap. Now a machined wheel as on Luxman's and the
+     * best Walkmen: a satin champagne-aluminium drum, diamond-knurled for the thumb, the knurl rolling
+     * with the volume; polished bevels at its two faces, a bright line along the drum's crown and its
+     * curve darkening away from it, a glint that moves with the tilt, a dark slot where it leaves the body.
+     */
     private fun wheel(c: Canvas, Wl: RectF, volume: Float) {
-        val rad = Wl.width() * 0.45f
-        p.shader = LinearGradient(Wl.left, 0f, Wl.right, 0f, intArrayOf(0xFF5F666E.toInt(), 0xFFC9CED3.toInt(), 0xFF4A5057.toInt()), null, Shader.TileMode.CLAMP)
-        c.drawRoundRect(Wl, rad, rad, p); p.shader = null
+        val rad = Wl.width() * 0.3f
+        // its slot in the body
+        fill(Color.BLACK); r.set(Wl.left - dp(1.5f), Wl.top - dp(2f), Wl.right, Wl.bottom + dp(2f)); c.drawRoundRect(r, rad, rad, p)
         c.save(); path.reset(); path.addRoundRect(Wl, rad, rad, Path.Direction.CW); c.clipPath(path)
-        val step = Wl.height() / 18; val off = (volume * Wl.height() * 1.6f) % step
-        s.strokeWidth = dp(0.6f); s.color = Color.BLACK.a(0.35f)
-        var yy = Wl.top - step + off
-        while (yy < Wl.bottom + step) {
-            val tt = ((yy - Wl.top) / Wl.height()).coerceIn(0f, 1f)
-            val y2 = Wl.top + Wl.height() * (0.5f - 0.5f * cos(tt * PI).toFloat())
-            c.drawLine(Wl.left, y2, Wl.right, y2, s); yy += step
+        // the drum: satin champagne aluminium, lit along its crown
+        p.shader = LinearGradient(Wl.left, 0f, Wl.right, 0f,
+            intArrayOf(0xFF3A3631.toInt(), 0xFF9C9284.toInt(), 0xFFEDE5D6.toInt(), 0xFFB9AE9C.toInt(), 0xFF4A443C.toInt()),
+            floatArrayOf(0f, 0.25f, 0.5f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(Wl, p); p.shader = null
+        // the knurl: two sets of fine ridges crossing, closing up towards the ends as the drum turns away
+        val n = 34
+        val off = (volume * 3.2f) % 1f
+        s.strokeWidth = max(dp(0.7f), Wl.height() / n * 0.32f)
+        fun yAt(t: Float): Float = Wl.top + Wl.height() * (0.5f - 0.5f * cos(t.coerceIn(0f, 1f) * PI).toFloat())
+        for (dir in intArrayOf(1, -1)) {
+            for (i in -1..n + 1) {
+                val tt = (i + off) / n
+                val ya = yAt(tt); val yb = yAt(tt + dir * 0.06f)
+                s.color = Color.BLACK.a(0.42f); c.drawLine(Wl.left, ya, Wl.right, yb, s)
+                s.color = Color.WHITE.a(0.22f); c.drawLine(Wl.left, ya + s.strokeWidth, Wl.right, yb + s.strokeWidth, s)
+            }
         }
-        p.shader = LinearGradient(0f, Wl.top, 0f, Wl.bottom, intArrayOf(Color.BLACK.a(0.5f), 0, 0, Color.BLACK.a(0.5f)), floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        // the curve of the drum: light at the middle of its run, darkening to each end
+        p.shader = LinearGradient(0f, Wl.top, 0f, Wl.bottom, intArrayOf(Color.BLACK.a(0.75f), 0, 0, Color.BLACK.a(0.75f)), floatArrayOf(0f, 0.32f, 0.68f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(Wl, p); p.shader = null
+        // a glint that moves with the tilt
+        val gy = Wl.top + Wl.height() * (0.42f + 0.12f * Light.y)
+        p.shader = LinearGradient(0f, gy - Wl.height() * 0.08f, 0f, gy + Wl.height() * 0.08f, intArrayOf(0, Color.WHITE.a(0.35f), 0), null, Shader.TileMode.CLAMP)
         c.drawRect(Wl, p); p.shader = null
         c.restore()
+        // polished bevels at its two faces, and its edge
+        s.strokeWidth = dp(1f); s.color = Color.WHITE.a(0.5f); c.drawLine(Wl.left + rad * 0.5f, Wl.top + dp(0.6f), Wl.right - rad * 0.5f, Wl.top + dp(0.6f), s)
+        s.color = Color.BLACK.a(0.6f); c.drawLine(Wl.left + rad * 0.5f, Wl.bottom - dp(0.6f), Wl.right - rad * 0.5f, Wl.bottom - dp(0.6f), s)
+        s.strokeWidth = dp(0.8f); s.color = Color.BLACK.a(0.55f); c.drawRoundRect(Wl, rad, rad, s)
     }
 
     /** The AA's tester, in the cell's millimetres: dots to press, the strip, its scale, the hidden ink. */
@@ -2603,11 +2634,12 @@ class Painter(ctx: Context) {
      */
     private fun drive(c: Canvas, G: PlayerGeom) {
         val e = G.ends
-        if (e < 6f) return
+        val eT = max(G.endsTop, e)
+        if (max(e, eT) < 6f) return
         val end = CW / 2 + 1.2f
         c.save(); c.translate(G.tx, G.ty); c.rotate(G.rot); c.scale(G.k, G.k)
-        // ---- the motor
-        val mx = -end - e * 0.5f; val my = -6f; val mr = min(e * 0.42f, 8.5f)
+        // ---- the motor, in the floor above the tape (which may run on up to the lid's edge)
+        val mx = -end - min(eT, 26f) * 0.5f; val my = -6f; val mr = min(min(eT, 26f) * 0.42f, 8.5f)
         fill(0xFF15191D.toInt()); r.set(mx - mr - 1.6f, my - mr * 0.5f, mx + mr + 1.6f, my + mr * 0.5f); c.drawRoundRect(r, 0.8f, 0.8f, p)   // its bracket
         for (bx in floatArrayOf(mx - mr - 0.6f, mx + mr + 0.6f)) { p.shader = RadialGradient(bx - 0.3f, my - 0.3f, 1.2f, 0xFFDDE1E5.toInt(), 0xFF5D646C.toInt(), Shader.TileMode.CLAMP); c.drawCircle(bx, my, 0.75f, p); p.shader = null }
         p.setShadowLayer(1.6f, 0.5f, 1f, 0xAA000000.toInt())
@@ -2629,6 +2661,7 @@ class Painter(ctx: Context) {
         p.shader = RadialGradient(px - 0.5f, py - 0.5f, 2.2f, 0xFFF3D99B.toInt(), 0xFF8A6A2E.toInt(), Shader.TileMode.CLAMP); c.drawCircle(px, py, 1.7f, p); p.shader = null
         fill(0xFF3B2E17.toInt()); c.drawCircle(px, py, 0.5f, p)
         // ---- the reel gear train
+        if (e < 6f) { c.restore(); return }
         val gx = end + e * 0.5f
         fun gear(x: Float, y: Float, rad: Float, teeth: Int, body: Int, rim: Int, ang: Float) {
             c.save(); c.translate(x, y); c.rotate(ang * 57.3f)
@@ -2845,6 +2878,22 @@ class Painter(ctx: Context) {
             }
             c.restore()
         }
+        // 6 Dec 2026, Mechack: scrolling, the tapes ran under the tray's edges as if cut off. The tray's
+        // lips now overhang them: a shadow cast down from the top lip and up from the foot, over the tapes,
+        // so they slide under the lips into the tray, as into a real drawer
+        if (well != null) {
+            val sh = dp(26f)
+            shade(LinearGradient(0f, well.top, 0f, well.top + sh, intArrayOf(0xFF0E1216.toInt(), 0xFF0E1216.toInt().a(0.55f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP))
+            c.drawRect(well.left, well.top, well.right, well.top + sh, p)
+            shade(LinearGradient(0f, well.bottom, 0f, well.bottom - sh, intArrayOf(0xFF0E1216.toInt(), 0xFF0E1216.toInt().a(0.55f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP))
+            c.drawRect(well.left, well.bottom - sh, well.right, well.bottom, p); p.shader = null
+        }
         c.restore()
+        if (well != null) {
+            // the lips themselves, drawn over: a lit top edge and a shaded foot
+            s.strokeWidth = dp(1.2f); s.color = Color.WHITE.a(0.3f)
+            r.set(well.left, well.top + dp(0.8f), well.right, well.bottom + dp(0.8f)); c.drawRoundRect(r, dp(10f), dp(10f), s)
+            s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.6f); c.drawRoundRect(well, dp(10f), dp(10f), s)
+        }
     }
 }
