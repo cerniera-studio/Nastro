@@ -381,7 +381,8 @@ class StageView(ctx: Context) : View(ctx) {
             // and the most this half has room for is kept, so the cover never outgrows it
             val ck = coverSize(Hf)
             val cy = Prefs.tapeF("coverCy") * Hf
-            deck = PlayerGeom.bay(half, T + g, bw, H - g * 2, bleed, ck, if (Prefs.tapeF("coverK") > 0f && cy > 0f) cy else -1f)
+            val lidT = Prefs.tapeF("coverLidT") * Hf
+            deck = PlayerGeom.bay(half, T + g, bw, H - g * 2, bleed, ck, if (Prefs.tapeF("coverK") > 0f && cy > 0f) cy else -1f, if (lidT > 0f) lidT else -1f)
             face = PlayerGeom.face(half + g, T + g, bw, H - g * 2, bleed, deck?.k ?: 0f)
             deck?.let {
                 Prefs.setTapeF("mainMax", it.kMax / Hf)
@@ -413,6 +414,7 @@ class StageView(ctx: Context) : View(ctx) {
             deck = PlayerGeom.face(L + g + off, T + g, W - g * 2, H - g * 2, bleed, cap)
             if (H > W) deck?.let {
                 Prefs.setTapeF("coverK", it.k / Hf); Prefs.setTapeF("coverCy", it.ty / Hf)
+                it.lid?.let { l -> Prefs.setTapeF("coverLidT", l.top / Hf) }
                 if (rk > 0f) Prefs.setTapeF("coverF", it.k / rk)
             }
             val so = (1 - v) * Wf * 1.04f
