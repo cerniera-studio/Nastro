@@ -68,6 +68,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
     /** The lid's polished chamfer, its width (4 Dec 2026); 0 for none. */
     var chamfer = 0f
     var hold: RectF? = null
+    /** Hold's door on the upright face (8 Dec 2026): the battery door's twin, the slot set in it. */
+    var holdDoor: RectF? = null
     var battery: RectF? = null
     var wheel: RectF? = null
     var comp: RectF? = null
@@ -124,8 +126,15 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
          * 5 Dec 2026 (evening), from the Kenwood CP-D7: a slot of smoked glass over the spindles, with Fanale's
          * lane inside the same pane. [WIN_ACROSS_TALL] is the tape's part, [WIN_LANE] the lights'.
          */
-        const val WIN_ACROSS_TALL = 11f
+        const val WIN_ACROSS_TALL = 7.5f
         const val WIN_LANE = 4.6f
+        /**
+         * 8 Dec 2026, Mechack: the window narrowed to a slit, for sleekness. The slot over the spindles went
+         * from 11 mm to 7.5 mm, still showing each hub's teeth turning on its spindle. The band the window
+         * stands in keeps its width (the old pane's 15.6 mm), so the keys, the bridge and the tape's size
+         * don't move: the slit sits centred in it, with more of the lid's metal either side.
+         */
+        const val WIN_BAND = 15.6f
         const val WIN_ALONG_TALL = 80f
         const val WIN_ALONG = 80f
         private const val REEL_Y = -2f
@@ -297,6 +306,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             val lcy = ((lidT + lidBot) / 2).coerceIn(rT + halfRun, max(rT + halfRun, rB - halfRun))
             val paneW = (across + WIN_LANE) * k
             val ln = RectF(lcx - paneW / 2, lcy - along * k / 2, lcx + paneW / 2, lcy + along * k / 2)
+            // the band the slit stands in: the keys and the bridge are laid out from its edges
+            val band = RectF(lcx - WIN_BAND * k / 2, ln.top, lcx + WIN_BAND * k / 2, ln.bottom)
             lens = ln; win = RectF(ln)
             val ld = RectF(ldL, faceTop, ldR, rB)
             lensR = min((min(ld.width(), ld.height()) * 0.079f - chamfer).coerceAtLeast(0.02f * w) * 0.9f, ln.width() * 0.3f)
@@ -308,16 +319,29 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             tx = bb.right + across / 2 * k + REEL_Y * k; ty = lcy
             // the bridge: from a gap beyond the window to the lid's right edge, running off it, and longer than
             // the window by [ext] at each end, its swept ends rising past the window's
-            val brL = ln.right + gapU * 1.6f
+            val brL = band.right + gapU * 1.6f
             bridge = RectF(brL, ln.top - ext, ldR, ln.bottom + ext); bridgeTop = false
             // the keys: a band as wide as the bridge's, on the hinge side, its keys spread along the window's
             // length, top to foot rewind, play, stop, fast forward (left to right, on its side)
-            val kcx = (inL + ln.left - gapU) / 2
-            val half = min(0.125f * w, (ln.left - gapU - inL) / 2)
+            val kcx = (inL + band.left - gapU) / 2
+            val half = min(0.125f * w, (band.left - gapU - inL) / 2)
             chan = RectF(kcx - half, ln.top, kcx + half, ln.bottom)
             keys = keyColumn(chan); keysRev = keyColumn(chan, reversed = true); keysDown = true
             lid = RectF(ldL, lidT, ldR, lidBot)
-            strip(st, lamps = true)
+            // 8 Dec 2026, Mechack: the battery door and Hold were out of balance, the door a large frame and
+            // Hold a bare slot set off its axis. They are a pair now, on one grid with the face: two doors of
+            // the same make, the same depth, on the same centre line, each lined up with the band above it -
+            // the battery door with the window, Hold with the keys - their slot and lamp at the same height
+            // and their legends on the same line
+            hold = null; holdDoor = null
+            val bDoor = RectF(ln.left, st.top, ln.right, st.bottom)
+            battery = bDoor
+            val hDoor = RectF(chan.left, st.top, chan.right, st.bottom)
+            holdDoor = hDoor
+            val gh = 0.26f * st.height()
+            val gy = st.top + st.height() * 0.42f
+            val sw = hDoor.width() * 0.72f
+            hold = RectF(hDoor.centerX() - sw / 2, gy - gh / 2, hDoor.centerX() + sw / 2, gy + gh / 2)
             // 4 Dec 2026, Mechack: Mega Bass and Auto Rev are lamps at the lane's two ends
             val kl = bw * 4.2f
             legends = listOf(
@@ -326,8 +350,14 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
             )
             beads = RectF(bb.left, bb.top + kl + bw * 0.35f, bb.right, bb.bottom - kl - bw * 0.35f)
             // the volume wheel stands proud of the body's edge; full-bleed, it emerges from the screen's edge
+            // 8 Dec 2026, Mechack: the wheel ran onto the bridge's end. It is a little smaller now and sits as
+            // near the lid's end as it can, starting where the lid's corner straightens, and stops a full gap
+            // short of the bridge, so the two never meet
             val wr = bleed?.right ?: (x + w)
-            wheel = RectF(wr - 0.042f * w, faceTop + 0.06f * w, wr + 0.012f * w, faceTop + 0.06f * w + 0.36f * w)
+            val lcr = min(ldR - ldL, lidBot - lidT) * 0.079f
+            val wTop = lidT + lcr
+            val wLen = min(0.29f * w, (bridge!!.top - gapU) - wTop).coerceAtLeast(0.16f * w)
+            wheel = RectF(wr - 0.036f * w, wTop, wr + 0.01f * w, wTop + wLen)
         }
 
         /** [v] held between [lo] and [hi]; the middle of the two when there is no room between them. */
@@ -360,6 +390,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
         private const val CELL = 22f        // mm: the gumstick cell (16.7 wide) and its clearance
         private const val GAP = 3f          // mm of body between the two holes
         const val LIP = 1.8f                // mm: each hole's raised lip
+        /** mm either side of the tape's centre to each hinge knuckle: level with the shell's end screws (8 Dec 2026). */
+        const val HINGE_SPAN = 46f
 
         private fun bayTall(x: Float, y: Float, w: Float, h: Float, bleed: RectF?, mm: Float, cy: Float = -1f, lidTop: Float = -1f): PlayerGeom = PlayerGeom(Kind.BAY, x, w).apply {
             this.y = y; this.h = h
@@ -1699,8 +1731,13 @@ class Painter(ctx: Context) {
         // spaced out as WALKMAN is, the name spanning over half the bridge's length
         run { var ls = 0.16f; while (ls < 0.6f && t.measureText("NASTRO") < L * 0.56f) { ls += 0.02f; t.letterSpacing = ls } }
         val fs = t.textSize; val tw = t.measureText("NASTRO")
-        // 6 Dec 2026, Mechack: nudged towards the bridge's upper end (left, on its side), clear of the crest
-        val bx = L / 2 - L * 0.035f; val by = cyT + fs * 0.36f
+        // 8 Dec 2026, Mechack: the name read skewed to the left. It was: a 6 Dec nudge set it 3.5% of the bridge's
+        // length towards its upper end (57 px on the Fold's cover, measured). It is centred on the bridge now, by
+        // the ink of its letters rather than the text's box, since letter spacing leaves air after the O that
+        // would otherwise count, and the N's and O's own side bearings differ
+        val by = cyT + fs * 0.36f
+        val inkB = RectF(); run { val ip = Path(); t.getTextPath("NASTRO", 0, 6, L / 2, by, ip); ip.computeBounds(inkB, true) }
+        val bx = L / 2 + (L / 2 - inkB.centerX())
         // the stamping stands proud: its shadow on the outer side, its lit edge on the shoulder's side
         t.color = Color.BLACK.a(0.55f); c.drawText("NASTRO", bx, by + dp(2.2f), t)
         t.color = Color.WHITE.a(0.8f); c.drawText("NASTRO", bx, by - dp(1.1f), t)
@@ -2067,12 +2104,12 @@ class Painter(ctx: Context) {
     }
 
     /** A pencil tick, its foot at ([x], [y]) roughly, [size] tall. */
-    private fun tick(c: Canvas, x: Float, y: Float, size: Float) {
+    private fun tick(c: Canvas, x: Float, y: Float, size: Float, minW: Float = dp(1.4f)) {
         path.reset()
         path.moveTo(x - size * 0.45f, y + size * 0.05f)
         path.quadTo(x - size * 0.25f, y + size * 0.25f, x - size * 0.1f, y + size * 0.5f)
         path.quadTo(x + size * 0.15f, y - size * 0.1f, x + size * 0.6f, y - size * 0.55f)
-        s.strokeWidth = max(dp(1.4f), size * 0.13f); s.color = PENCIL; s.strokeCap = Paint.Cap.ROUND; s.strokeJoin = Paint.Join.ROUND
+        s.strokeWidth = max(minW, size * 0.13f); s.color = PENCIL; s.strokeCap = Paint.Cap.ROUND; s.strokeJoin = Paint.Join.ROUND
         c.drawPath(path, s)
         s.strokeCap = Paint.Cap.BUTT; s.strokeJoin = Paint.Join.MITER
         s.strokeWidth = dp(0.7f); s.color = Color.BLACK.a(0.14f)
@@ -2188,6 +2225,8 @@ class Painter(ctx: Context) {
         val Hd = G.hold ?: return
         // on the face, the switches sit on the black body (5 Dec 2026): their print is light
         val F = if (G.lid != null && G.lid?.contains(Hd) != true) onBlack(F0) else F0
+        // its door, the battery door's twin (8 Dec 2026)
+        G.holdDoor?.let { D -> doorEdge(c, D, doorRadius(G, D)) }
         // HOLD: a real slide; orange shows in the slot when it is on, as on the real thing
         recess(c, Hd, Hd.height() / 2, 0x99141820.toInt())
         val kw = Hd.width() * 0.44f
@@ -2200,7 +2239,9 @@ class Painter(ctx: Context) {
         p.setShadowLayer(dp(2f), 0f, dp(0.6f), 0x66000000); c.drawRoundRect(r, Hd.height() * 0.42f, Hd.height() * 0.42f, p); p.clearShadowLayer(); p.shader = null
         fill(Color.BLACK.a(0.25f)); for (i in 0 until 3) c.drawRect(kx + kw * (0.32f + i * 0.16f), Hd.top + Hd.height() * 0.28f, kx + kw * (0.32f + i * 0.16f) + dp(0.6f), Hd.top + Hd.height() * 0.72f, p)
         val fs = max(dp(9f), G.u * 0.032f)
-        engrave(c, "HOLD", Hd.centerX(), Hd.bottom + fs * 1.25f, fs, F, Paint.Align.CENTER, 0.24f)
+        val HD = G.holdDoor
+        if (HD != null) engrave(c, "HOLD", HD.centerX(), HD.top + HD.height() * 0.86f, fs * 0.82f, F, Paint.Align.CENTER, 0.24f)
+        else engrave(c, "HOLD", Hd.centerX(), Hd.bottom + fs * 1.25f, fs, F, Paint.Align.CENTER, 0.24f)
         // 3 Dec 2026, Mechack: the printed switches gave no sign they could be touched. They are touch keys
         // now, as a 00s player's were: a pad of smoked glass set flush in a polished ring, its legend lit
         // from behind, a light bar at its head that glows while the function is on. They still wake as
@@ -2239,10 +2280,7 @@ class Painter(ctx: Context) {
         }
         // the battery door: the settings live behind it
         val B = G.battery ?: return
-        // 5 Dec 2026: the door's corners in the window's radius, one family across the face
-        val br0 = if (G.lensR > 0f) min(G.lensR, B.height() * 0.4f) else B.height() * 0.18f
-        s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.35f); c.drawRoundRect(B, br0, br0, s)
-        s.strokeWidth = dp(0.6f); s.color = Color.WHITE.a(0.45f); r.set(B.left + dp(0.6f), B.top + dp(0.6f), B.right - dp(0.6f), B.bottom - dp(0.6f)); c.drawRoundRect(r, br0, br0, s)
+        doorEdge(c, B, doorRadius(G, B))
         // 4 Dec 2026 (later), Mechack: the needle meter was interesting but didn't belong on the face. The
         // charge is shown in the face's own language now: a fine slot machined across the door, as Hold's
         // slot is, with a light pipe in it lit to the charge, the bead bar's amber with its bright head. E
@@ -2250,6 +2288,15 @@ class Painter(ctx: Context) {
         // turns red.
         gauge(c, B, fs, F, live)
         engrave(c, "1.2V NI-MH", B.centerX(), B.top + B.height() * 0.86f, fs * 0.82f, F, Paint.Align.CENTER, 0.12f)
+    }
+
+    /** 5 Dec 2026: a door's corners in the window's radius, one family across the face. */
+    private fun doorRadius(G: PlayerGeom, B: RectF) = if (G.lensR > 0f) min(G.lensR, B.height() * 0.4f) else B.height() * 0.18f
+
+    /** A door's parting line in the body: a dark cut, its far lip catching the light. */
+    private fun doorEdge(c: Canvas, B: RectF, br0: Float) {
+        s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.35f); c.drawRoundRect(B, br0, br0, s)
+        s.strokeWidth = dp(0.6f); s.color = Color.WHITE.a(0.45f); r.set(B.left + dp(0.6f), B.top + dp(0.6f), B.right - dp(0.6f), B.bottom - dp(0.6f)); c.drawRoundRect(r, br0, br0, s)
     }
 
     /**
@@ -2261,7 +2308,7 @@ class Painter(ctx: Context) {
      */
     private fun gauge(c: Canvas, B: RectF, fs: Float, F: Finish, live: Live) {
         val lv = Power.level
-        val gh = max(dp(9f), B.height() * 0.2f)
+        val gh = max(dp(9f), B.height() * 0.26f)   // the same height as Hold's slot beside it (8 Dec 2026)
         val gy = B.top + B.height() * 0.42f
         val H = RectF(B.left + B.width() * 0.2f, gy - gh / 2, B.right - B.width() * 0.2f, gy + gh / 2)
         // the housing, sunk into the door
@@ -2462,16 +2509,16 @@ class Painter(ctx: Context) {
      * leaf screwed to the door and one to the body, so the phone's own fold is the Walkman's hinge.
      * [x], [y0], [y1] place a crease running down the screen; [across] turns it to run across.
      */
-    fun hinge(c: Canvas, at: Float, from: Float, to: Float, across: Boolean, alpha: Float = 1f) {
+    fun hinge(c: Canvas, at: Float, from: Float, to: Float, across: Boolean, alpha: Float = 1f, at2: FloatArray? = null) {
         if (alpha < 0.01f) return
         val F = finish()
         val len = to - from
-        val kl = min(dp(78f), len * 0.12f)
+        // with the knuckles placed by the tape, each stays within the compartment's rim: 46 mm out, it may reach 6.4 mm further
+        val kl = if (at2 != null) min(dp(78f), (at2[1] - at2[0]) * 0.135f) else min(dp(78f), len * 0.12f)
         val bw = dp(11f); val leaf = dp(17f)
         c.save()
         if (across) { c.translate(0f, at); c.rotate(-90f); c.translate(-at, 0f) }
-        for (f in floatArrayOf(0.2f, 0.8f)) {
-            val cy = from + len * f
+        for (cy in at2 ?: floatArrayOf(from + len * 0.2f, from + len * 0.8f)) {
             val x = if (across) at else at
             // the leaves, one on each side, a shade lighter than the body, screwed down
             for (side in intArrayOf(-1, 1)) {
@@ -2639,7 +2686,9 @@ class Painter(ctx: Context) {
         val end = CW / 2 + 1.2f
         c.save(); c.translate(G.tx, G.ty); c.rotate(G.rot); c.scale(G.k, G.k)
         // ---- the motor, in the floor above the tape (which may run on up to the lid's edge)
-        val mx = -end - min(eT, 26f) * 0.5f; val my = -6f; val mr = min(min(eT, 26f) * 0.42f, 8.5f)
+        // 8 Dec 2026, Mechack: the motor sat 4 mm off the line through the two spindles, so it read as placed rather
+        // than built. It is on that line now, square to the tape, as the chassis's slot already was
+        val mx = -end - min(eT, 26f) * 0.5f; val my = RY; val mr = min(min(eT, 26f) * 0.42f, 8.5f)
         fill(0xFF15191D.toInt()); r.set(mx - mr - 1.6f, my - mr * 0.5f, mx + mr + 1.6f, my + mr * 0.5f); c.drawRoundRect(r, 0.8f, 0.8f, p)   // its bracket
         for (bx in floatArrayOf(mx - mr - 0.6f, mx + mr + 0.6f)) { p.shader = RadialGradient(bx - 0.3f, my - 0.3f, 1.2f, 0xFFDDE1E5.toInt(), 0xFF5D646C.toInt(), Shader.TileMode.CLAMP); c.drawCircle(bx, my, 0.75f, p); p.shader = null }
         p.setShadowLayer(1.6f, 0.5f, 1f, 0xAA000000.toInt())
@@ -2796,6 +2845,96 @@ class Painter(ctx: Context) {
     }
 
     /** [area] holds the tapes; [bg], when given, is the full-bleed panel behind them (square-cornered). */
+    /**
+     * The empty case (8 Dec 2026), in the cassette's millimetres, centred: a clear Norelco box lying on the shelf
+     * with its tray side up. Through the tray shows the J-card inside, the very card the cover's window slides up
+     * (the spine in the album's colour, the name and both sides' tracks in biro, a pencil tick by the one playing),
+     * and over it the tray's moulding: the rails the shell lay between and the two hub posts it was locked on,
+     * now holding nothing, their shadows on the card, with the box's hinge along its top edge.
+     */
+    private fun emptyCase(c: Canvas, tape: Tape, fade: Float) {
+        val a = (fade * 255).toInt().coerceIn(0, 255)
+        if (a < 255) c.saveLayerAlpha(-CW / 2 - 4f, -CH / 2 - 4f, CW / 2 + 4f, CH / 2 + 4f, a) else c.save()
+        val box = RectF(-CW / 2 - 1.5f, -CH / 2 - 1f, CW / 2 + 1.5f, CH / 2 + 1f)
+        val br = 2.4f
+        // the box's shadow on the shelf, faint, as clear plastic throws
+        fill(0x12FFFFFF); p.setShadowLayer(3f, 0.4f, 1.6f, 0x66000000); c.drawRoundRect(box, br, br, p); p.clearShadowLayer()
+        // the J-card, folded into the box
+        val card = RectF(box.left + 1.6f, box.top + 1.4f, box.right - 1.6f, box.bottom - 1.4f)
+        fill(CARD); c.drawRect(card, p)
+        val spineH = card.height() * 0.13f
+        val spine = RectF(card.left, card.top, card.right, card.top + spineH)
+        fill(tape.card); c.drawRect(spine, p)
+        val art = tape.art
+        val hasArt = art != null && !tape.mix
+        if (hasArt) { val q = spineH - 1.4f; r.set(spine.right - 0.7f - q, spine.top + 0.7f, spine.right - 0.7f, spine.top + 0.7f + q); c.drawBitmap(art!!, null, r, p) }
+        fill(Color.BLACK.a(0.12f)); c.drawRect(card.left, spine.bottom, card.right, spine.bottom + 0.25f, p)
+        val padX = card.width() * 0.04f
+        handwrite(c, if (tape.mix) tape.album else tape.label, spine.left + padX, spine.bottom - spineH * 0.28f, spineH * 0.56f,
+            spine.width() - padX * 2 - (if (hasArt) spineH else 0f), Color.WHITE)
+        // both sides, a column each, ruled; the side and track in the deck ticked
+        val now = if (tape === Deck.tape) Deck.current() else null
+        val colW = (card.width() - padX * 3) / 2
+        for ((ci, side) in listOf('A', 'B').withIndex()) {
+            val x0 = card.left + padX + ci * (colW + padX)
+            val top = spine.bottom + 1.6f
+            print(c, "SIDE $side", x0, top + 2.6f, 2.4f, Color.BLACK.a(0.55f), true, Paint.Align.LEFT, 0.7f)
+            val tracks = if (side == 'A') tape.a else tape.b
+            val listTop = top + 4.4f
+            val lineH = 5.2f
+            val shown = min(tracks.size, ((card.bottom - 1.2f - listTop) / lineH).toInt())
+            s.strokeWidth = 0.18f; s.color = Color.BLACK.a(0.14f)
+            for (li in 0 until ((card.bottom - 1.2f - listTop) / lineH).toInt()) {
+                val base = listTop + (li + 0.78f) * lineH
+                c.drawLine(x0, base + lineH * 0.16f, x0 + colW, base + lineH * 0.16f, s)
+            }
+            for (ti in 0 until shown) {
+                val tr = tracks[ti]
+                val base = listTop + (ti + 0.78f) * lineH
+                val playing = now != null && Deck.sideLetter == side && now.index == ti
+                if (playing) tick(c, x0 - padX * 0.55f, base - lineH * 0.22f, lineH * 0.42f, 0f)
+                handwrite(c, "${ti + 1}.", x0 + lineH * 0.5f, base, lineH * 0.62f, lineH, INK.a(if (playing) 1f else 0.8f), Paint.Align.RIGHT)
+                handwrite(c, tr.title, x0 + lineH * 0.72f, base, lineH * 0.62f, colW - lineH * 0.72f, INK.a(if (playing) 1f else 0.8f))
+            }
+        }
+        // the tray's moulding over the card: the rails along the shell's long edges, the bar between the hubs
+        for (ry in floatArrayOf(-CH / 2 + 1.2f, CH / 2 - 1.2f)) {
+            r.set(-CW / 2 + 8f, ry - 0.7f, CW / 2 - 8f, ry + 0.7f)
+            fill(Color.WHITE.a(0.10f)); c.drawRoundRect(r, 0.7f, 0.7f, p)
+            s.strokeWidth = 0.22f; s.color = Color.WHITE.a(0.32f); c.drawLine(r.left, r.top, r.right, r.top, s)
+            s.color = Color.BLACK.a(0.18f); c.drawLine(r.left, r.bottom, r.right, r.bottom, s)
+        }
+        r.set(-RDX + 6.5f, RY - 1.6f, RDX - 6.5f, RY + 1.6f)
+        fill(Color.BLACK.a(0.10f)); c.save(); c.translate(0.5f, 1f); c.drawRoundRect(r, 1.6f, 1.6f, p); c.restore()
+        fill(Color.WHITE.a(0.10f)); c.drawRoundRect(r, 1.6f, 1.6f, p)
+        s.strokeWidth = 0.22f; s.color = Color.WHITE.a(0.3f); c.drawRoundRect(r, 1.6f, 1.6f, s)
+        // the two hub posts, where the tape's hubs were held: clear, splined, standing off the card
+        for (hx in floatArrayOf(-RDX, RDX)) {
+            fill(Color.BLACK.a(0.16f)); c.drawCircle(hx + 0.8f, RY + 1.5f, 4.4f, p)
+            p.shader = RadialGradient(hx - 1.4f, RY - 1.4f, 5.5f, intArrayOf(Color.WHITE.a(0.42f), Color.WHITE.a(0.12f), Color.WHITE.a(0.2f)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(hx, RY, 4.2f, p); p.shader = null
+            fill(Color.WHITE.a(0.22f))
+            for (k in 0 until 6) { c.save(); c.translate(hx, RY); c.rotate(k * 60f + 30f); c.drawRect(3.6f, -0.45f, 5f, 0.45f, p); c.restore() }
+            s.strokeWidth = 0.25f; s.color = Color.WHITE.a(0.5f); r.set(hx - 4.2f, RY - 4.2f, hx + 4.2f, RY + 4.2f); c.drawArc(r, 200f, 110f, false, s)
+            s.color = Color.BLACK.a(0.22f); c.drawArc(r, 20f, 110f, false, s)
+            fill(Color.BLACK.a(0.18f)); c.drawCircle(hx, RY, 1.2f, p)
+        }
+        // the box's hinge along its top edge: two knuckles moulded into its ends
+        for (hx in floatArrayOf(-CW / 2 + 4.5f, CW / 2 - 4.5f)) {
+            r.set(hx - 3.5f, box.top - 0.9f, hx + 3.5f, box.top + 1.3f)
+            p.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(Color.WHITE.a(0.5f), Color.WHITE.a(0.15f), Color.WHITE.a(0.3f)), null, Shader.TileMode.CLAMP)
+            c.drawRoundRect(r, 1.1f, 1.1f, p); p.shader = null
+            s.strokeWidth = 0.2f; s.color = Color.BLACK.a(0.3f); c.drawRoundRect(r, 1.1f, 1.1f, s)
+        }
+        // the clear plastic: a sheen across it, the box's edges lit above and dark below
+        p.shader = LinearGradient(box.left, box.top, box.right, box.bottom, intArrayOf(Color.WHITE.a(0.16f), 0, Color.WHITE.a(0.07f), 0), floatArrayOf(0f, 0.3f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(box, br, br, p); p.shader = null
+        s.strokeWidth = 0.5f; s.shader = LinearGradient(0f, box.top, 0f, box.bottom, Color.WHITE.a(0.55f), Color.WHITE.a(0.18f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(box, br, br, s); s.shader = null
+        s.strokeWidth = 0.25f; s.color = Color.BLACK.a(0.35f); r.set(box.left + 0.6f, box.top + 0.6f, box.right - 0.6f, box.bottom - 0.6f); c.drawRoundRect(r, br - 0.5f, br - 0.5f, s)
+        c.restore()
+    }
+
     fun shelf(c: Canvas, area: RectF, slots: List<Slot>, lean: FloatArray, header: Boolean, onDoor: Boolean, count: Int, scroll: Float = 0f, bg: RectF? = null, hingeBottom: Boolean = false, well: RectF? = null) {
         val fade = 1 - Deck.conc * 0.75f
         val panel = bg ?: area
@@ -2832,34 +2971,13 @@ class Painter(ctx: Context) {
             c.save()
             c.translate(rc.centerX(), rc.centerY() + lean.getOrElse(sl.index) { 0f })
             if (sl.tape === inDeck || sl.tape === pending || sl.tape === carried) {
-                // the case stays on the shelf, open, showing its card
-                fill(0x0AFFFFFF); r.set(-rc.width() / 2, -rc.height() / 2, rc.width() / 2, rc.height() / 2); c.drawRoundRect(r, dp(6f), dp(6f), p)
-                s.strokeWidth = dp(1f); s.color = 0x2EFFFFFF; s.pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(4f), dp(4f)), 0f)
-                c.drawRoundRect(r, dp(6f), dp(6f), s); s.pathEffect = null
-                val cardH = rc.height() * 0.86f
-                val art = sl.tape.art
-                if (art != null) {
-                    val side = cardH
-                    r.set(-side / 2, -side / 2, side / 2, side / 2)
-                    p.shader = null; p.alpha = (fade * 255).toInt()
-                    c.drawBitmap(art, Rect(0, 0, art.width, art.height), r, p); p.alpha = 255
-                } else if (sl.tape.mix) {
-                    // a mixtape's J-card: the tape's own colour with its name written across, the way they were made
-                    val cw = rc.height() * 0.62f
-                    fill(sl.tape.shell.labelBg.a(fade)); r.set(-cw / 2, -cardH / 2, cw / 2, cardH / 2); c.drawRect(r, p)
-                    fill(sl.tape.shell.accent.a(fade)); c.drawRect(-cw / 2, -cardH / 2, cw / 2, -cardH * 0.36f, p)
-                    s.strokeWidth = dp(0.6f); s.color = INK.a(0.25f * fade)
-                    var ly = -cardH * 0.12f; while (ly < cardH / 2) { c.drawLine(-cw * 0.42f, ly, cw * 0.42f, ly, s); ly += cardH * 0.12f }
-                    c.save(); c.rotate(-90f)
-                    handwrite(c, sl.tape.album, 0f, cw * 0.12f, cw * 0.32f, cardH * 0.86f, INK.a(fade), Paint.Align.CENTER)
-                    c.restore()
-                } else {
-                    val cw = rc.height() * 0.62f
-                    fill(sl.tape.card.a(fade)); r.set(-cw / 2, -cardH / 2, cw / 2, cardH / 2); c.drawRect(r, p)
-                    fill(0xFFF2EBDD.toInt().a(fade)); c.drawRect(-cw / 2, cardH * 0.08f, cw / 2, cardH * 0.24f, p)
-                    c.drawCircle(0f, -cardH * 0.14f, cw * 0.24f, p)
-                    print(c, sl.tape.artist.uppercase().take(16), 0f, cardH * 0.2f, cw * 0.11f, sl.tape.card, true, Paint.Align.CENTER)
-                }
+                // 8 Dec 2026, Mechack: the playing tape's place on the shelf was a bare card in a dashed outline, an
+                // afterthought with no tie to the tape. It is the tape's own case now, left where the tape was taken
+                // from: the empty clear box, seen through its tray, holding the same J-card the cover's window shows
+                val kk = rc.width() / (CW + 4)
+                c.save(); c.scale(kk, kk)
+                emptyCase(c, sl.tape, fade)
+                c.restore()
             } else if (sl.tape === Library.BLANK) {
                 // a blank, still in its cellophane: clear shell, a label waiting for a name
                 val kk = rc.width() / (CW + 4)
