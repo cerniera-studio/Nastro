@@ -358,3 +358,16 @@ Mechack's markup: the face is three bands side by side along its length. The key
 - **The window** narrows to an 11 mm slot and its smoke darkens.
 - **The volume wheel** is machined: a satin champagne-aluminium drum, diamond-knurled, rolling with the volume, polished bevels, a glint that moves with the tilt, a black slot where it leaves the body.
 - **Open, the compartment's rim rises to where the cover's lid begins**, so unfolding shows the hole the lid covered, edge for edge; the floor above the tape shows the motor. The shelf's tray rises with it, so the empty panel above the shelf is gone, and the tapes slide under the tray's lips instead of being cut off.
+
+## Thirtieth review, 8 Dec: measured, not eyed
+
+Mechack, from two marked-up screenshots: design integrity; the name looked skewed, the bridge possibly off centre and uneven, the wheel overlapping the bridge, the battery door out of balance with Hold, the lower hinge over the battery bay, and the playing tape's place on the shelf an afterthought. Every claim was measured on his screenshot before anything changed.
+
+- **The bridge was centred and even**: on the cover on its side the lid's centre is 1259.5 px, the window's 1259.5, the bridge's ~1261, and its two swept ends mirror each other to within 1–2 px. Left as it is.
+- **The name was not**: its letters' centre was 1203 px, 57 px left, from the 6 Dec nudge towards the bridge's upper end. It is centred now by the ink of the letters, not the text's box (letter spacing leaves air after the O). On the emulator it went from 46 px off to under 1 px.
+- **The wheel** is shorter (0.29 of the face's width, from 0.36) and slimmer, starts where the lid's corner straightens, and stops a full gap short of the bridge.
+- **The window is a slit**: the slot over the spindles is 7.5 mm (from 11), still showing each hub's teeth turning. The band it stands in keeps the old pane's width, so the keys, the bridge and the tape's size don't move.
+- **Hold and the battery door are twins**: two doors of one make, the same depth, on one centre line; the battery door lined up with the window, Hold's with the keys; Hold's slot and the gauge the same height at the same place; HOLD and 1.2V NI-MH on one line. The whole door takes the finger for Hold.
+- **The hinges hang on the tape**: they were at a fifth and four fifths of the screen, which put the lower one across the battery bay's lip. Now a pair centred on the tape, level with the shell's end screws (46 mm out), inside the compartment's rim.
+- **The motor is on the spindles' line**: it sat 4 mm off it.
+- **The tape's own case on the shelf**: in place of a bare card in a dashed outline, the empty clear box, tray side up, holding the same J-card the cover's window slides up (spine in the album's colour, the name and both sides' tracks in biro, the playing one ticked), with the tray's rails and its two hub posts, at the tape's own hub spacing, holding nothing, and the box's hinge knuckles.
