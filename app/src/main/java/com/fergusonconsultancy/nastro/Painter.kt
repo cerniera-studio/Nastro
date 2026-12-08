@@ -2858,9 +2858,9 @@ class Painter(ctx: Context) {
         val box = RectF(-CW / 2 - 1.5f, -CH / 2 - 1f, CW / 2 + 1.5f, CH / 2 + 1f)
         val br = 2.4f
         // the box's shadow on the shelf, faint, as clear plastic throws
-        fill(0x12FFFFFF); p.setShadowLayer(3f, 0.4f, 1.6f, 0x66000000); c.drawRoundRect(box, br, br, p); p.clearShadowLayer()
-        // the J-card, folded into the box
-        val card = RectF(box.left + 1.6f, box.top + 1.4f, box.right - 1.6f, box.bottom - 1.4f)
+        fill(0x2E9FB0BF); p.setShadowLayer(3f, 0.4f, 1.6f, 0x80000000.toInt()); c.drawRoundRect(box, br, br, p); p.clearShadowLayer()
+        // the J-card, folded into the box, inside the box's moulded rim
+        val card = RectF(box.left + 2.6f, box.top + 2.6f, box.right - 2.6f, box.bottom - 2.6f)
         fill(CARD); c.drawRect(card, p)
         val spineH = card.height() * 0.13f
         val spine = RectF(card.left, card.top, card.right, card.top + spineH)
@@ -2897,6 +2897,8 @@ class Painter(ctx: Context) {
                 handwrite(c, tr.title, x0 + lineH * 0.72f, base, lineH * 0.62f, colW - lineH * 0.72f, INK.a(if (playing) 1f else 0.8f))
             }
         }
+        // the tray's plastic lies over the card: a cool film, so the card reads as behind it
+        fill(0x1FC9D6E2); c.drawRect(card, p)
         // the tray's moulding over the card: the rails along the shell's long edges, the bar between the hubs
         for (ry in floatArrayOf(-CH / 2 + 1.2f, CH / 2 - 1.2f)) {
             r.set(-CW / 2 + 8f, ry - 0.7f, CW / 2 - 8f, ry + 0.7f)
@@ -2910,28 +2912,36 @@ class Painter(ctx: Context) {
         s.strokeWidth = 0.22f; s.color = Color.WHITE.a(0.3f); c.drawRoundRect(r, 1.6f, 1.6f, s)
         // the two hub posts, where the tape's hubs were held: clear, splined, standing off the card
         for (hx in floatArrayOf(-RDX, RDX)) {
-            fill(Color.BLACK.a(0.16f)); c.drawCircle(hx + 0.8f, RY + 1.5f, 4.4f, p)
-            p.shader = RadialGradient(hx - 1.4f, RY - 1.4f, 5.5f, intArrayOf(Color.WHITE.a(0.42f), Color.WHITE.a(0.12f), Color.WHITE.a(0.2f)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            // its shadow on the card, crisp, as a post standing a few millimetres off it throws
+            fill(Color.BLACK.a(0.22f)); c.drawCircle(hx + 0.9f, RY + 1.6f, 4.3f, p)
+            // the post's top, clear, its rim catching the light above and dark below
+            p.shader = RadialGradient(hx - 1.2f, RY - 1.2f, 5f, intArrayOf(Color.WHITE.a(0.35f), Color.WHITE.a(0.08f)), null, Shader.TileMode.CLAMP)
             c.drawCircle(hx, RY, 4.2f, p); p.shader = null
-            fill(Color.WHITE.a(0.22f))
-            for (k in 0 until 6) { c.save(); c.translate(hx, RY); c.rotate(k * 60f + 30f); c.drawRect(3.6f, -0.45f, 5f, 0.45f, p); c.restore() }
-            s.strokeWidth = 0.25f; s.color = Color.WHITE.a(0.5f); r.set(hx - 4.2f, RY - 4.2f, hx + 4.2f, RY + 4.2f); c.drawArc(r, 200f, 110f, false, s)
-            s.color = Color.BLACK.a(0.22f); c.drawArc(r, 20f, 110f, false, s)
-            fill(Color.BLACK.a(0.18f)); c.drawCircle(hx, RY, 1.2f, p)
+            r.set(hx - 4.2f, RY - 4.2f, hx + 4.2f, RY + 4.2f)
+            s.strokeWidth = 0.4f; s.color = Color.WHITE.a(0.75f); c.drawArc(r, 190f, 140f, false, s)
+            s.strokeWidth = 0.35f; s.color = Color.BLACK.a(0.45f); c.drawArc(r, 10f, 140f, false, s)
+            // the splines that locked into the hub's teeth
+            fill(Color.WHITE.a(0.55f))
+            for (k in 0 until 6) { c.save(); c.translate(hx, RY); c.rotate(k * 60f + 30f); c.drawRect(2.4f, -0.35f, 3.6f, 0.35f, p); c.restore() }
+            s.strokeWidth = 0.25f; s.color = Color.BLACK.a(0.3f); c.drawCircle(hx, RY, 2.2f, s)
         }
         // the box's hinge along its top edge: two knuckles moulded into its ends
-        for (hx in floatArrayOf(-CW / 2 + 4.5f, CW / 2 - 4.5f)) {
-            r.set(hx - 3.5f, box.top - 0.9f, hx + 3.5f, box.top + 1.3f)
-            p.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(Color.WHITE.a(0.5f), Color.WHITE.a(0.15f), Color.WHITE.a(0.3f)), null, Shader.TileMode.CLAMP)
-            c.drawRoundRect(r, 1.1f, 1.1f, p); p.shader = null
-            s.strokeWidth = 0.2f; s.color = Color.BLACK.a(0.3f); c.drawRoundRect(r, 1.1f, 1.1f, s)
+        for (hx in floatArrayOf(-CW / 2 + 5f, CW / 2 - 5f)) {
+            r.set(hx - 4f, box.top - 1.1f, hx + 4f, box.top + 1.5f)
+            p.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(Color.WHITE.a(0.75f), Color.WHITE.a(0.25f), Color.WHITE.a(0.45f)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(r, 1.3f, 1.3f, p); p.shader = null
+            s.strokeWidth = 0.25f; s.color = Color.BLACK.a(0.45f); c.drawRoundRect(r, 1.3f, 1.3f, s)
+            c.drawLine(hx, r.top + 0.3f, hx, r.bottom - 0.3f, s)   // where the lid's knuckle meets the tray's
         }
         // the clear plastic: a sheen across it, the box's edges lit above and dark below
         p.shader = LinearGradient(box.left, box.top, box.right, box.bottom, intArrayOf(Color.WHITE.a(0.16f), 0, Color.WHITE.a(0.07f), 0), floatArrayOf(0f, 0.3f, 0.55f, 1f), Shader.TileMode.CLAMP)
         c.drawRoundRect(box, br, br, p); p.shader = null
-        s.strokeWidth = 0.5f; s.shader = LinearGradient(0f, box.top, 0f, box.bottom, Color.WHITE.a(0.55f), Color.WHITE.a(0.18f), Shader.TileMode.CLAMP)
+        s.strokeWidth = 0.6f; s.shader = LinearGradient(0f, box.top, 0f, box.bottom, Color.WHITE.a(0.7f), Color.WHITE.a(0.25f), Shader.TileMode.CLAMP)
         c.drawRoundRect(box, br, br, s); s.shader = null
-        s.strokeWidth = 0.25f; s.color = Color.BLACK.a(0.35f); r.set(box.left + 0.6f, box.top + 0.6f, box.right - 0.6f, box.bottom - 0.6f); c.drawRoundRect(r, br - 0.5f, br - 0.5f, s)
+        // the rim's inner wall, where the tray steps down to the card: dark above, lit below
+        r.set(card.left - 0.3f, card.top - 0.3f, card.right + 0.3f, card.bottom + 0.3f)
+        s.strokeWidth = 0.45f; s.shader = LinearGradient(0f, r.top, 0f, r.bottom, Color.BLACK.a(0.45f), Color.WHITE.a(0.4f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, 0.8f, 0.8f, s); s.shader = null
         c.restore()
     }
 
