@@ -599,8 +599,14 @@ class StageView(ctx: Context) : View(ctx) {
         }
         c.restore()
         // the crease is the Walkman's hinge: its knuckles join the door to the body (13 Nov 2026)
-        if (open && stacked) painter.hinge(c, fh / 2f, 0f, fw.toFloat(), true)
-        else if (open) painter.hinge(c, fw / 2f, 0f, fh.toFloat(), false)
+        // 8 Dec 2026, Mechack: the lower knuckle sat across the battery bay's lip. They were set at a fifth and four
+        // fifths of the screen, which knew nothing of the body. Now they hang the door where its weight is: a pair
+        // centred on the tape, each level with the shell's end screws, so both stay on the compartment's rim
+        val along = if (G.kind == PlayerGeom.Kind.BAY) (if (G.wide) G.tx else G.ty) else -1f
+        val span = PlayerGeom.HINGE_SPAN * G.k
+        val at2 = if (along >= 0f && G.comp != null) floatArrayOf(along - span, along + span) else null
+        if (open && stacked) painter.hinge(c, fh / 2f, 0f, fw.toFloat(), true, at2 = at2)
+        else if (open) painter.hinge(c, fw / 2f, 0f, fh.toFloat(), false, at2 = at2)
         // a tape in the hand rides over everything, the hinge included
         drawCarry(c, G, now)
         // the metal turns down under the bezel, all round the glass
@@ -871,7 +877,8 @@ class StageView(ctx: Context) : View(ctx) {
                     if (!Deck.hold) { Sfx.play(Sfx.S.STOP, 0.25f); haptic(HapticFeedbackConstants.VIRTUAL_KEY) }
                     Deck.toggle(T.id); proximity[T.id] = 1f; invalidate(); return true
                 }
-                C.hold?.let { if (it.near(x, y, dp(10f))) {
+                // the whole of Hold's door takes the finger (8 Dec 2026), the slide moving in its slot
+                C.hold?.let { if ((C.holdDoor ?: it).near(x, y, dp(10f))) {
                     holdDrag = floatArrayOf(x, holdPos, 0f); parent?.requestDisallowInterceptTouchEvent(true); return true
                 } }
                 (if (panelUp) C.battery else G.battery)?.let { if (it.near(x, y, dp(4f))) {
