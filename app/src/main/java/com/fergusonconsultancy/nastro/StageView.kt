@@ -124,11 +124,13 @@ class StageView(ctx: Context) : View(ctx) {
 
     private fun checkTabletop() {
         val a = Senses.hinge
-        val can = open && stacked && a != null
+        val can = open && width > height && a != null
         // a little hysteresis so the deck doesn't flicker at the edge of the posture
         val now = can && a!! > 30f && a < if (tabletop) 160f else 145f
         if (now == tabletop) return
         tabletop = now
+        // the deck stands up in the screen's own frame; laid flat again, the Walkman turns with the phone
+        setTurn(turnFor(width, height))
         if (now) { Sfx.play(Sfx.S.DOOR_SHUT, 0.7f); clunk(); Deck.setOpen(false) }
         else { if (open) { Sfx.play(Sfx.S.DOOR_OPEN, 0.6f); Deck.setOpen(true) } }
         layoutAll(); invalidate()
@@ -228,16 +230,6 @@ class StageView(ctx: Context) : View(ctx) {
         val nowOpen = onMainScreen(w, h)
         display?.let { Light.rotation = it.rotation }
         // folded and turned on its side, the face turns with the phone rather than re-laying itself out
-        val rot = display?.rotation ?: android.view.Surface.ROTATION_0
-        setTurn(if (!nowOpen && w > h) when (rot) {
-            android.view.Surface.ROTATION_90 -> 90
-            android.view.Surface.ROTATION_270 -> 270
-            else -> 0
-        } else 0)
-        // The crease runs down the inner screen's upright centre; turned on its side it runs
-        // across. Then the open Walkman is laid out across it, everything still upright (11 Nov 2026:
-        // turning the whole frame sideways left the type and the tape on their sides)
-        stacked = nowOpen && w > h
         if (nowOpen && !open && oldw != 0) {
             // Unfolding: the door pops on its spring and swings open over the left half
             swing = if (Prefs.doorSwing) 0f else 1f; swingFrom = SystemClock.uptimeMillis()
@@ -251,7 +243,8 @@ class StageView(ctx: Context) : View(ctx) {
             post { Sfx.play(Sfx.S.DOOR_SHUT, 0.8f); clunk(); Deck.setOpen(false) }
         } else Deck.setOpen(nowOpen && !tabletop)
         open = nowOpen
-        if (!(open && stacked) && tabletop) tabletop = false
+        if (!(open && w > h) && tabletop) tabletop = false
+        setTurn(turnFor(w, h))
         layoutAll()
         // the posture may already be half open when the phone is turned onto its side
         checkTabletop()
@@ -261,8 +254,8 @@ class StageView(ctx: Context) : View(ctx) {
     // onSizeChanged: catch it here
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
-        if (!open && width > height) {
-            val t = when (display?.rotation) { android.view.Surface.ROTATION_90 -> 90; android.view.Surface.ROTATION_270 -> 270; else -> 0 }
+        if (width > height) {
+            val t = turnFor(width, height)
             if (t != turn) { setTurn(t); layoutAll(); invalidate() }
         }
     }
@@ -302,9 +295,19 @@ class StageView(ctx: Context) : View(ctx) {
     }
 
     // ---- turned on its side ---------------------------------------------------------------------
-    // Open and on its side, the crease runs across the screen: the deck takes the top half and the
-    // inside of the door, with the shelf, the bottom half.
-    private var stacked = false
+    // 11 Dec 2026, Mechack: open and on its side, the Walkman re-laid itself out (deck across the top,
+    // shelf below) and looked terrible. A Walkman doesn't rearrange itself when you turn it, as the cover
+    // already knows (27 Nov, 6 Dec): open and on its side, it is the upright Walkman turned with the
+    // phone, the crease where the phone's own crease is. Only the tabletop deck, stood half open, is
+    // laid out across the screen, since there the phone really has become a different machine.
+    private val stacked get() = open && tabletop
+
+    /** How the frame is turned on the screen: with the phone, unless upright or the tabletop deck. */
+    private fun turnFor(w: Int, h: Int): Int = if (w > h && !(open && tabletop)) when (display?.rotation) {
+        android.view.Surface.ROTATION_90 -> 90
+        android.view.Surface.ROTATION_270 -> 270
+        else -> 0
+    } else 0
 
     // ---- the cover screen on its side (24 Nov 2026) ----------------------------------------------
     // Mechack, from the iPhone Duo's Duoman: a Walkman doesn't rearrange itself when you turn it. Folded
@@ -349,6 +352,7 @@ class StageView(ctx: Context) : View(ctx) {
         val W = (fw - pl - pr).toFloat(); val H = (fh - pt - pb).toFloat()
         if (W <= 0 || H <= 0) return
         useWell = false
+        painter.bezelK = 0f
         // Full-bleed: the open Walkman spans the whole main screen (the door's inside on the left, the
         // compartment on the right, meeting at the crease), and folded, the face fills the cover screen.
         // The parts keep clear of the camera and system bars; the metal runs to every edge.
@@ -393,7 +397,10 @@ class StageView(ctx: Context) : View(ctx) {
             val d = deck; val comp = d?.comp; val cl = d?.cell
             if (d != null && comp != null && cl != null) {
                 val lip = PlayerGeom.LIP * d.k
-                shelfWell.set(L + dp(8f), comp.top - lip, half - dp(8f), cl.bottom + lip)
+                // 11 Dec 2026: cut into the door's lid as the compartment is into the body's, mirror for mirror
+                val ins = (PlayerGeom.INSET + PlayerGeom.LIP) * d.k
+                painter.bezelK = d.k
+                shelfWell.set(max(L, ins), comp.top - lip, half - ins, cl.bottom + lip)
                 shelfArea.set(shelfWell.left + dp(4f), shelfWell.top + dp(2f), shelfWell.right - dp(4f), shelfWell.bottom - dp(2f))
                 useWell = true
             } else {
@@ -519,7 +526,7 @@ class StageView(ctx: Context) : View(ctx) {
 
         if (needsPermission) { askScreen(c); return }
         if (Library.loaded && Library.tapes.isEmpty()) { message(c, "No albums on this phone yet", "Nastro tapes every album it finds in your music library."); return }
-        if (Deck.tape == null) { message(c, "Loading the shelf", ""); postInvalidateOnAnimation(); return }
+        if (Deck.tape == null && !Deck.empty) { message(c, "Loading the shelf", ""); postInvalidateOnAnimation(); return }
 
         // springs and pans
         if (scroller.computeScrollOffset()) shelfScroll = scroller.currY.toFloat().coerceIn(0f, maxScroll())
@@ -772,6 +779,24 @@ class StageView(ctx: Context) : View(ctx) {
     private var downX = 0f; private var downY = 0f
     private var downSlot: Painter.Slot? = null
 
+    /** The carried tape came out of the deck, not off the shelf (11 Dec 2026). */
+    private var fromDeck = false
+
+    private val liftOut = Runnable {
+        val t = Deck.tape ?: return@Runnable
+        if (!open || Deck.hold || Deck.pending != null || Deck.flipping || wind != null || carry != null) return@Runnable
+        val sl = slots.firstOrNull { it.tape === t } ?: return@Runnable
+        hubDown = null; swipeFrom = null
+        fromDeck = true
+        startCarry(sl, winX, winY)
+        downX = winX; downY = winY
+        // bring its place on the shelf into view, so it can be seen going back
+        if (sl.rect.top < shelfArea.top + dp(60f) || sl.rect.bottom > shelfArea.bottom) {
+            val want = ((sl.index / cols) * rowH + dp(70f) - shelfArea.height() / 3f).coerceIn(0f, maxScroll())
+            scroller.startScroll(0, shelfScroll.toInt(), 0, (want - shelfScroll).toInt(), 420)
+        }
+    }
+
     private val pickUp = Runnable {
         val sl = downSlot ?: return@Runnable
         if (open && (shelfFrom?.third ?: 99f) < dp(8f)) startCarry(sl, downX, downY)
@@ -828,6 +853,20 @@ class StageView(ctx: Context) : View(ctx) {
     private fun endCarry(G: PlayerGeom, x: Float, y: Float, up: Boolean) {
         val sl = carry ?: return
         carry = null
+        if (fromDeck) {
+            fromDeck = false
+            if (up && !overDeck(G, x, y)) {
+                // set down away from the deck: back to its place on the shelf, into its case
+                Deck.eject()
+                haptic(HapticFeedbackConstants.CONTEXT_CLICK); Sfx.play(Sfx.S.SEAT, 0.45f)
+                homeSlot = sl; carryHome = SystemClock.uptimeMillis(); homeFrom[0] = x; homeFrom[1] = y
+            } else {
+                // let go over the hole: it drops back onto its spindles
+                painter.carried = null
+                Sfx.play(Sfx.S.SEAT, 0.6f); haptic(HapticFeedbackConstants.CONTEXT_CLICK)
+            }
+            invalidate(); return
+        }
         if (up && overDeck(G, x, y) && sl.tape !== Library.BLANK) {
             // dropped in: the flight from the hand to the spindles is a short fall
             dropFrom = floatArrayOf(x, y, G.k, G.rot); dropTape = sl.tape
@@ -900,11 +939,12 @@ class StageView(ctx: Context) : View(ctx) {
                     winX = x; winY = y
                     // folded, holding the window still brings up the J-card
                     if (!open) postDelayed(showCard, 320)
+                    // 11 Dec 2026: open, holding the tape still lifts it out of the compartment, to set back on the shelf
+                    if (open && Deck.tape != null && !Deck.hold) postDelayed(liftOut, 320)
                     for (left in listOf(true, false)) {
                         val (hx, hy) = hub(G, left)
                         if (hypot(x - hx, y - hy) < Deck.PACK_R * G.k * 1.05f && !Deck.hold) {
-                            // open, there is no card: the reel is caught at once, as before
-                            if (open) { startWind(hx, hy, atan2(y - hy, x - hx), left); return true }
+                            // the reel is caught once the finger moves (open too, since 11 Dec, so a held finger can lift the tape)
                             hubDown = floatArrayOf(hx, hy, atan2(y - hy, x - hx)); hubLeft = left
                             parent?.requestDisallowInterceptTouchEvent(true)
                             return true
@@ -954,7 +994,7 @@ class StageView(ctx: Context) : View(ctx) {
                 }
                 if (cardShown) return true
                 if (hypot(x - winX, y - winY) > dp(8f)) {
-                    removeCallbacks(showCard)
+                    removeCallbacks(showCard); removeCallbacks(liftOut)
                     // the finger has moved on a hub: it winds that reel, from where it came down
                     hubDown?.let { h -> hubDown = null; startWind(h[0], h[1], h[2], hubLeft) }
                 }
@@ -977,7 +1017,7 @@ class StageView(ctx: Context) : View(ctx) {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                removeCallbacks(pickUp)
+                removeCallbacks(pickUp); removeCallbacks(liftOut)
                 removeCallbacks(showCard); hubDown = null
                 if (cardShown) { cardShown = false; swipeFrom = null; invalidate(); return true }
                 if (carry != null) { endCarry(G, x, y, e.actionMasked == MotionEvent.ACTION_UP); downSlot = null; return true }

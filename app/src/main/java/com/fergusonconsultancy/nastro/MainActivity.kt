@@ -107,6 +107,9 @@ class MainActivity : Activity() {
     private fun testHooks(root: android.view.View) {
         var wantPlay = intent?.getStringExtra("play") == "first"
         intent?.removeExtra("play")
+        // --es eject 1: once a tape is in, set it back on the shelf (11 Dec 2026), for the emptied deck's picture
+        var wantEject = intent?.getStringExtra("eject") == "1"
+        intent?.removeExtra("eject")
         var said = ""
         val tick = object : Runnable {
             override fun run() {
@@ -122,6 +125,7 @@ class MainActivity : Activity() {
                         else -> wantPlay = false
                     }
                 }
+                if (wantEject && !wantPlay && Deck.tape != null && Deck.pending == null) { Deck.eject(); wantEject = false }
                 runCatching {
                     java.io.File(filesDir, "deck.json").writeText("{\"mode\": \"${Deck.mode}\", \"playing\": ${Audio.isPlaying()}, " +
                         "\"pos\": ${Audio.positionSecs()}, \"tapes\": ${Library.tapes.count { it !== Library.BLANK }}, \"view\": [${root.width}, ${root.height}]}")

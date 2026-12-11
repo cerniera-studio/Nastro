@@ -105,6 +105,8 @@ object Deck {
     fun restore() {
         if (tape != null) return
         val id = prefs().getLong("tape", -1L)
+        // put back on the shelf when last seen: the deck stays empty
+        if (id == EMPTY) { empty = true; notifyChanged(); return }
         val t = Library.find(id) ?: Library.tapes.firstOrNull() ?: return
         insert(t)
         notifyChanged()
@@ -284,8 +286,30 @@ object Deck {
         }
     }
 
+    /** The deck's tape was put back on the shelf (11 Dec 2026): the spindles stand bare. */
+    var empty = false; private set
+    private const val EMPTY = -2L
+
+    /**
+     * 11 Dec 2026, Mechack: a tape could be dragged from the shelf into the deck but not back. Open, lift the
+     * tape out of the compartment and set it down on the shelf: it goes back to its place, in its case, where
+     * it is left, and the deck stands empty until another goes in.
+     */
+    fun eject() {
+        val t = tape ?: return
+        if (hold || pending != null || flipping) return
+        save()
+        mode = Mode.STOP; amsTarget = null; blank = false; v = 0.0; engage = 0f
+        Audio.release(); Sfx.update(0.0, false)
+        resumeOnShut = false
+        tape = null; empty = true
+        prefs().edit().putLong("tape", EMPTY).apply()
+        onEvent?.invoke(Event.KEY)
+        wake(); notifyChanged()
+    }
+
     private fun insert(t: Tape) {
-        tape = t
+        tape = t; empty = false
         val p = prefs()
         // Every tape is where you left it
         x = p.getFloat("x_${t.albumId}", 0f).toDouble().coerceIn(0.0, 1.0)
@@ -340,7 +364,7 @@ object Deck {
     fun tick(now: Long) {
         val dt = if (last == 0L) 0.0 else ((now - last) / 1000.0).coerceIn(0.0, 0.05)
         last = now
-        val t = tape ?: return
+        val t = tape ?: run { doorAndLoading(dt, now); return }
         val L = t.sideSecs
 
         var target = 0.0
@@ -408,8 +432,6 @@ object Deck {
         conc += (ct - conc) * (1 - exp(-dt / 0.12)).toFloat()
 
         // Door and turning over
-        door += (doorTarget - door) * (1 - exp(-dt / 0.11)).toFloat()
-        if (abs(door - doorTarget) < 0.002f) door = doorTarget
         if (flipping) {
             flip += (dt / 0.55).toFloat()
             if (flip >= 1f) {
@@ -419,7 +441,17 @@ object Deck {
                 Audio.release(); onEvent?.invoke(Event.FLIP); save(); notifyChanged()
             }
         }
+        doorAndLoading(dt, now)
 
+        syncAudio()
+        Sfx.update(v, mode == Mode.PLAY)
+        if (now - lastSave > 5000) { lastSave = now; save() }
+    }
+
+    /** The door swinging and a tape on its way in: these run whether or not the deck holds a tape. */
+    private fun doorAndLoading(dt: Double, now: Long) {
+        door += (doorTarget - door) * (1 - exp(-dt / 0.11)).toFloat()
+        if (abs(door - doorTarget) < 0.002f) door = doorTarget
         // Loading
         pending?.let { p ->
             if (pendingDirect) {
@@ -438,10 +470,6 @@ object Deck {
                 startService(); mode = Mode.PLAY; notifyChanged()
             }
         }
-
-        syncAudio()
-        Sfx.update(v, mode == Mode.PLAY)
-        if (now - lastSave > 5000) { lastSave = now; save() }
     }
 
     // ---- Audio follows the tape -----------------------------------------------------------------
