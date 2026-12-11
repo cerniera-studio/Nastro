@@ -136,6 +136,15 @@ adb shell wm density 280; adb shell wm size 1503x1568; sleep 3
 timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
 sleep 8
 timeout 20 adb exec-out screencap -p > showcase-main-open.png && note "Showcase: the main screen photographed"
+# 11 Dec 2026: open and on its side, the Walkman turns with the phone rather than re-laying itself out
+adb shell settings put system user_rotation 1; sleep 5
+timeout 20 adb exec-out screencap -p > shot-win-main-open-turned.png && note "The main screen photographed on its side"
+adb shell settings put system user_rotation 0; sleep 3
+timeout 20 adb shell am force-stop $PKG
+# the deck emptied: its tape set back on the shelf, the spindles bare
+timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es eject 1 >/dev/null
+sleep 8
+timeout 20 adb exec-out screencap -p > shot-win-main-open-empty.png && note "The emptied deck photographed"
 timeout 20 adb shell am force-stop $PKG
 adb shell wm density 320; adb shell wm size 823x1920; adb shell settings put system user_rotation 0; sleep 3
 timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
