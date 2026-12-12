@@ -13,6 +13,8 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.graphics.Matrix
 import android.graphics.Typeface
 import kotlin.math.PI
 import kotlin.math.cos
@@ -405,6 +407,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
         const val INSET = FRAME + CHAMF + METAL
         /** mm either side of the tape's centre to each hinge knuckle: level with the shell's end screws (8 Dec 2026). */
         const val HINGE_SPAN = 46f
+        /** mm: the corner radius of every hole cut through the lid (compartment and shelf tray), inside its lip. */
+        const val HOLE_R = 3.2f
 
         private fun bayTall(x: Float, y: Float, w: Float, h: Float, bleed: RectF?, mm: Float, cy: Float = -1f, lidTop: Float = -1f): PlayerGeom = PlayerGeom(Kind.BAY, x, w).apply {
             this.y = y; this.h = h
@@ -656,34 +660,92 @@ class Painter(ctx: Context) {
         path.lineTo(RDX + rr * 0.55f - 0.35f, RY + rr * 0.84f - 0.3f); path.lineTo(38f + gr - 0.45f, 26.9f); path.lineTo(36.3f, 30.4f); path.lineTo(-36.3f, 30.4f)
         path.lineTo(-38f - gr + 0.45f, 26.9f); path.lineTo(-RDX - rl * 0.55f + 0.35f, RY + rl * 0.84f - 0.3f); path.close()
         c.drawPath(path, p)
+        // 12 Dec 2026, Mechack's mockup: the packs read flat. A wound pack is a disc of oxide, satin and finely
+        // grooved, layer on layer at slightly different tension; lit, it throws the two opposed sheens a turned
+        // disc does, fixed to the light while the pack turns under them, and its outer turn catches a bright edge
+        val (plx, ply) = if (turn == 90f) Light.y to -Light.x else Light.x to Light.y
+        val sheenAt = -135f + plx * 35f + ply * 15f
         for ((px, rad) in listOf(-RDX to rl, RDX to rr)) {
             p.shader = RadialGradient(px - rad * 0.3f, RY - rad * 0.35f, rad * 1.25f,
-                intArrayOf(0xFF5A4334.toInt(), 0xFF3B2A20.toInt(), 0xFF22170F.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                intArrayOf(0xFF5E4636.toInt(), 0xFF3B2A20.toInt(), 0xFF1E140D.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
             c.drawCircle(px, RY, rad, p); p.shader = null
-            s.strokeWidth = 0.25f; s.color = 0x0FFFE6C8
-            var kk = HUB + 1.2f
-            while (kk < rad) { c.drawCircle(px, RY, kk, s); kk += 1.6f }
-            s.strokeWidth = 0.5f; s.color = 0x59D6AA82
+            // the winding: fine grooves, every third a little deeper where the tension changed
+            var kk = HUB + 0.9f; var n = 0
+            while (kk < rad - 0.2f) {
+                s.strokeWidth = if (n % 3 == 0) 0.22f else 0.12f
+                s.color = if (n % 3 == 0) 0x2E000000 else 0x14FFE6C8
+                c.drawCircle(px, RY, kk, s); kk += 0.8f; n++
+            }
+            // the turned sheen: two lobes facing the light and away from it, standing still as the pack turns
+            if (rad > HUB + 0.6f) {
+                c.save(); path.reset(); path.addCircle(px, RY, rad, Path.Direction.CW); path.addCircle(px, RY, HUB + 0.3f, Path.Direction.CCW); c.clipPath(path)
+                p.color = Color.BLACK
+                val sw = SweepGradient(px, RY, intArrayOf(0, Color.WHITE.a(0.20f), 0, 0, Color.WHITE.a(0.09f), 0, 0),
+                    floatArrayOf(0f, 0.07f, 0.16f, 0.43f, 0.5f, 0.59f, 1f))
+                val m = Matrix(); m.setRotate(sheenAt - 25f, px, RY); sw.setLocalMatrix(m)
+                p.shader = sw; c.drawCircle(px, RY, rad, p); p.shader = null
+                c.restore()
+            }
+            // the pack's edge: the outer turn lit where it faces the light, a dark break just inside it
+            s.strokeWidth = 0.3f; s.color = 0x66000000; c.drawCircle(px, RY, rad - 0.55f, s)
+            s.strokeWidth = 0.45f; s.color = 0x80E2B890.toInt()
             r.set(px - rad + 0.25f, RY - rad + 0.25f, px + rad - 0.25f, RY + rad - 0.25f)
-            c.drawArc(r, 171f, 117f, false, s)
+            c.drawArc(r, sheenAt - 60f, 120f, false, s)
+            s.strokeWidth = 0.3f; s.color = 0x59000000; c.drawArc(r, sheenAt + 120f, 120f, false, s)
         }
         c.restore()
 
         // hubs, turning. Inside a see-through shell they sit behind its face, so they are drawn first and
         // seen through the tint; only the hub openings show them bare
         fun hubs() {
+            // 12 Dec 2026, Mechack's mockup: moulded hubs with depth. A raised flange lit on the light's side, a groove
+            // stepping down to the ribbed web, the bore sunk in shadow, and each drive tooth lit or shaded by where
+            // it faces as the hub turns. The light stays put; only the moulding turns
+            val (hlx, hly) = if (turn == 90f) Light.y to -Light.x else Light.x to Light.y
+            val lightA = (-135f + hlx * 35f + hly * 15f) * (PI / 180f).toFloat()
             for ((px, ang) in listOf(-RDX to aL, RDX to aR)) {
-                c.save(); c.translate(px, RY); c.rotate((ang * 180 / PI).toFloat())
+                val deg = (ang * 180 / PI).toFloat()
+                c.save(); c.translate(px, RY)
+                fill(Color.BLACK.a(0.35f)); c.drawCircle(0.25f, 0.4f, HUB + 0.15f, p)
                 fill(sh.hub); c.drawCircle(0f, 0f, HUB, p)
-                s.strokeWidth = 1.2f; s.color = 0x2E000000; c.drawCircle(0f, 0f, HUB - 0.6f, s)
-                s.strokeWidth = 0.6f; s.color = 0x38000000
+                val lo = cos(lightA) * HUB * 0.45f; val la = sin(lightA) * HUB * 0.45f
+                shade(RadialGradient(lo, la, HUB * 1.7f, intArrayOf(Color.WHITE.a(0.34f), 0, Color.BLACK.a(0.32f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
+                c.drawCircle(0f, 0f, HUB, p); p.shader = null
+                // the flange's rim and the groove inside it
+                val lDeg = lightA * 180f / PI.toFloat()
+                r.set(-HUB + 0.2f, -HUB + 0.2f, HUB - 0.2f, HUB - 0.2f)
+                s.strokeWidth = 0.32f; s.color = Color.WHITE.a(0.55f); c.drawArc(r, lDeg - 55f, 110f, false, s)
+                s.color = Color.BLACK.a(0.45f); c.drawArc(r, lDeg + 125f, 110f, false, s)
+                val gR = HUB - 1.5f
+                s.strokeWidth = 0.4f; s.color = Color.BLACK.a(0.32f); c.drawCircle(0f, 0f, gR, s)
+                r.set(-gR - 0.2f, -gR - 0.2f, gR + 0.2f, gR + 0.2f)
+                s.strokeWidth = 0.18f; s.color = Color.WHITE.a(0.35f); c.drawArc(r, lDeg + 125f, 110f, false, s)
+                c.save(); c.rotate(deg)
+                // the web's ribs, each a moulded ridge: shadow on one flank, light on the other
                 for (i in 0 until 12) {
                     val a = i * PI / 6
-                    c.drawLine((cos(a) * 6.5).toFloat(), (sin(a) * 6.5).toFloat(), (cos(a) * (HUB - 1.6)).toFloat(), (sin(a) * (HUB - 1.6)).toFloat(), s)
+                    val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+                    val nx = -sa * 0.16f; val ny = ca * 0.16f
+                    s.strokeWidth = 0.42f; s.color = 0x40000000
+                    c.drawLine(ca * 6.3f + nx, sa * 6.3f + ny, ca * (gR - 0.4f) + nx, sa * (gR - 0.4f) + ny, s)
+                    s.strokeWidth = 0.22f; s.color = 0x38FFFFFF
+                    c.drawLine(ca * 6.3f - nx, sa * 6.3f - ny, ca * (gR - 0.4f) - nx, sa * (gR - 0.4f) - ny, s)
                 }
-                fill(0xFF0C0D0F.toInt()); c.drawCircle(0f, 0f, 4.6f, p)
-                fill(sh.hub)
-                for (i in 0 until 6) { c.save(); c.rotate(i * 60f); c.drawRect(3.1f, -0.75f, 4.8f, 0.75f, p); c.restore() }
+                c.restore()
+                // the bore, sunk in shadow, its lip lit on the far side
+                shade(RadialGradient(-cos(lightA) * 1.4f, -sin(lightA) * 1.4f, 5.4f, intArrayOf(0xFF000000.toInt(), 0xFF101215.toInt(), 0xFF22262B.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP))
+                c.drawCircle(0f, 0f, 4.6f, p); p.shader = null
+                r.set(-4.6f, -4.6f, 4.6f, 4.6f); s.strokeWidth = 0.25f; s.color = Color.WHITE.a(0.28f); c.drawArc(r, lDeg + 125f, 110f, false, s)
+                // the drive teeth, each lit by where it faces now
+                for (i in 0 until 6) {
+                    val ta = (deg + i * 60f) * (PI / 180f).toFloat()
+                    val face = cos(ta - lightA)
+                    c.save(); c.rotate(deg + i * 60f)
+                    fill(lerpColor(sh.hub, if (face > 0) Color.WHITE else Color.BLACK, kotlin.math.abs(face) * 0.22f)); c.drawRect(3.1f, -0.75f, 4.8f, 0.75f, p)
+                    s.strokeWidth = 0.14f; s.color = Color.BLACK.a(0.35f); c.drawRect(3.1f, -0.75f, 4.8f, 0.75f, s)
+                    c.restore()
+                }
+                c.rotate(deg)
                 if (spindle) {
                     p.shader = RadialGradient(-1f, -1f, 3.4f, intArrayOf(0xFFF4F6F8.toInt(), 0xFF8A9097.toInt()), null, Shader.TileMode.CLAMP)
                     c.drawCircle(0f, 0f, 2.5f, p)
@@ -750,10 +812,19 @@ class Painter(ctx: Context) {
         path.reset(); path.moveTo(-31f, CH / 2); path.lineTo(-27f, 22f); path.lineTo(27f, 22f); path.lineTo(31f, CH / 2); path.close()
         c.drawPath(path, p)
         s.strokeWidth = 0.4f; s.color = 0x59000000; c.drawPath(path, s)
+        // 12 Dec 2026, Mechack's mockup: the shell's screws as turned steel, domed, sunk in their bosses, each
+        // cross cut with a lit edge, rather than flat grey discs
         for ((sx, sy) in listOf(-46f to -27.5f, 46f to -27.5f, -46f to 27.5f, 46f to 27.5f, 0f to 27f)) {
-            fill(0xFF8D9094.toInt()); c.drawCircle(sx, sy, 1.6f, p)
-            s.strokeWidth = 0.45f; s.color = 0xFF3B3D40.toInt()
-            c.drawLine(sx - 1, sy - 1, sx + 1, sy + 1, s); c.drawLine(sx + 1, sy - 1, sx - 1, sy + 1, s)
+            fill(Color.BLACK.a(0.45f)); c.drawCircle(sx + 0.15f, sy + 0.25f, 1.85f, p)
+            shade(RadialGradient(sx - 0.55f, sy - 0.6f, 2.3f, intArrayOf(0xFFF4F6F8.toInt(), 0xFFAEB4BA.toInt(), 0xFF5A6067.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
+            c.drawCircle(sx, sy, 1.6f, p); p.shader = null
+            s.strokeWidth = 0.14f; s.color = 0x66000000; c.drawCircle(sx, sy, 1.6f, s)
+            s.strokeCap = Paint.Cap.ROUND
+            s.strokeWidth = 0.42f; s.color = 0xFF2E3237.toInt()
+            c.drawLine(sx - 0.95f, sy - 0.95f, sx + 0.95f, sy + 0.95f, s); c.drawLine(sx + 0.95f, sy - 0.95f, sx - 0.95f, sy + 0.95f, s)
+            s.strokeWidth = 0.12f; s.color = Color.WHITE.a(0.5f)
+            c.drawLine(sx - 0.8f, sy - 0.62f, sx + 0.62f, sy + 0.8f, s); c.drawLine(sx + 0.62f, sy - 0.8f, sx - 0.8f, sy + 0.62f, s)
+            s.strokeCap = Paint.Cap.BUTT
         }
         fill(0xFF0A0A0A.toInt()); c.drawCircle(-13.6f, 29.3f, 1.15f, p); c.drawCircle(13.6f, 29.3f, 1.15f, p)
         if (live) transport(c, sh)
@@ -943,11 +1014,23 @@ class Painter(ctx: Context) {
         // slots it slides on, and its screws
         for (sx in floatArrayOf(-19f, 19f)) { fill(0xFF15181C.toInt()); r.set(sx - 1.8f, 33.9f + back - 0.4f, sx + 1.8f, 33.9f + back + 0.4f); c.drawRoundRect(r, 0.4f, 0.4f, p) }
         screwMm(-19f, 33.9f, 0.65f); screwMm(19f, 33.9f, 0.65f)
-        // the head: chrome, its gap, on its azimuth screw with a coil under it
-        p.shader = LinearGradient(-5f, 0f, 5f, 0f, intArrayOf(0xFF9AA1A8.toInt(), 0xFFF1F3F5.toInt(), 0xFF8D949B.toInt()), null, Shader.TileMode.CLAMP)
+        // 12 Dec 2026, Mechack's mockup: the head as a machined part. It stands on a pressed bracket with ears,
+        // screwed down at one side and on its azimuth screw at the other; the can is polished, chamfered at its
+        // shoulders, its face a darker lapped band where the tape runs, the gap a hairline in it
+        shade(LinearGradient(0f, 32.9f + back, 0f, 34.9f + back, intArrayOf(0xFFB9C0C7.toInt(), 0xFF6B737B.toInt()), null, Shader.TileMode.CLAMP))
+        p.setShadowLayer(0.5f, 0.2f, 0.4f, 0x99000000.toInt())
+        r.set(-8.4f, 32.9f + back, 8.4f, 34.9f + back); c.drawRoundRect(r, 1f, 1f, p); p.clearShadowLayer(); p.shader = null
+        s.strokeWidth = 0.12f; s.color = Color.WHITE.a(0.45f); c.drawLine(-8f, 33.0f + back, 8f, 33.0f + back, s)
+        screwMm(-7f, 33.9f + back, 0.55f)
+        p.shader = LinearGradient(-5f, 0f, 5f, 0f, intArrayOf(0xFF7F878F.toInt(), 0xFFDDE1E5.toInt(), 0xFFFFFFFF.toInt(), 0xFFB9C0C7.toInt(), 0xFF6B737B.toInt()), floatArrayOf(0f, 0.3f, 0.42f, 0.7f, 1f), Shader.TileMode.CLAMP)
         p.setShadowLayer(0.5f, 0.2f, 0.4f, 0x99000000.toInt())
         r.set(-5f, 30.85f + back, 5f, 34.3f + back); c.drawRoundRect(r, 1.3f, 1.3f, p); p.clearShadowLayer(); p.shader = null
-        fill(0xFF2B2F34.toInt()); c.drawRect(-0.15f, 30.85f + back, 0.15f, 32.2f + back, p)
+        // its shoulders, chamfered, and the lapped face where the tape runs
+        p.shader = LinearGradient(0f, 30.85f + back, 0f, 32.4f + back, intArrayOf(0xFF4F565D.toInt(), 0xFF9AA1A8.toInt(), 0x00000000), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        r.set(-3.4f, 30.85f + back, 3.4f, 32.4f + back); c.drawRoundRect(r, 0.6f, 0.6f, p); p.shader = null
+        s.strokeWidth = 0.12f; s.color = Color.WHITE.a(0.6f); c.drawLine(-4.4f, 31.2f + back, 4.4f, 31.2f + back, s)
+        s.color = Color.BLACK.a(0.35f); c.drawLine(-5f, 34.2f + back, 5f, 34.2f + back, s)
+        fill(0xFF1E2226.toInt()); c.drawRect(-0.09f, 30.85f + back, 0.09f, 32.2f + back, p)
         s.strokeWidth = 0.25f; s.color = 0xFF9AA1A8.toInt(); c.drawCircle(7f, 33.9f + back, 1.0f, s); c.drawCircle(7f, 33.9f + back, 0.65f, s)
         screwMm(7f, 33.9f + back, 0.55f)
         // the head's tape guides: forks either side that keep the tape at its height
@@ -956,10 +1039,24 @@ class Painter(ctx: Context) {
         val off = PINCH_OFF * (1 - e)
         val px = 13.6f + off * 0.5f; val py = PINCH_Y + off
         val pvx = 22.5f; val pvy = 34.6f
-        s.strokeCap = Paint.Cap.ROUND
-        s.strokeWidth = 2.6f; s.color = 0xFF2E343B.toInt(); c.drawLine(px, py, pvx, pvy, s)
-        s.strokeWidth = 2.1f; s.shader = LinearGradient(px, py - 1f, px, py + 1f, 0xFF8E969F.toInt(), 0xFF555D66.toInt(), Shader.TileMode.CLAMP); c.drawLine(px, py, pvx, pvy, s); s.shader = null
-        s.strokeCap = Paint.Cap.BUTT
+        // 12 Dec 2026, Mechack's mockup: the arm as a pressed steel plate, not a bar: tapering from the roller to
+        // its pivot, its edges rolled (lit along the top, dark beneath), with a lightening hole punched through it
+        run {
+            val dx = pvx - px; val dy = pvy - py; val L = kotlin.math.hypot(dx, dy)
+            c.save(); c.translate(px, py); c.rotate(kotlin.math.atan2(dy, dx) * 57.2958f)
+            path.reset()
+            path.moveTo(0f, -1.7f); path.lineTo(L, -1.25f); path.arcTo(RectF(L - 1.25f, -1.25f, L + 1.25f, 1.25f), -90f, 180f)
+            path.lineTo(0f, 1.7f); path.arcTo(RectF(-1.7f, -1.7f, 1.7f, 1.7f), 90f, 180f); path.close()
+            fill(0xFF1B1F23.toInt()); p.setShadowLayer(0.6f, 0.2f, 0.5f, 0xAA000000.toInt()); c.drawPath(path, p); p.clearShadowLayer()
+            p.shader = LinearGradient(0f, -1.7f, 0f, 1.7f, intArrayOf(0xFFC3CAD1.toInt(), 0xFF8E969F.toInt(), 0xFF5A626B.toInt(), 0xFF3A4148.toInt()), floatArrayOf(0f, 0.25f, 0.7f, 1f), Shader.TileMode.CLAMP)
+            c.save(); c.translate(-0.12f, -0.12f); c.scale(0.96f, 0.9f, L / 2, 0f); c.drawPath(path, p); c.restore(); p.shader = null
+            s.strokeWidth = 0.14f; s.color = Color.WHITE.a(0.55f); c.drawLine(0.6f, -1.55f, L - 0.4f, -1.15f, s)
+            // the lightening hole, its far wall catching the light
+            val hx = L * 0.52f
+            fill(0xFF0E1013.toInt()); c.drawCircle(hx, 0f, 0.6f, p)
+            r.set(hx - 0.6f, -0.6f, hx + 0.6f, 0.6f); s.strokeWidth = 0.14f; s.color = Color.WHITE.a(0.4f); c.drawArc(r, 20f, 140f, false, s)
+            c.restore()
+        }
         // the spring: from the arm to a post on the chassis
         val ax = px + (pvx - px) * 0.55f; val ay = py + (pvy - py) * 0.55f
         val sx0 = 28.5f; val sy0 = 33.4f
@@ -975,8 +1072,17 @@ class Painter(ctx: Context) {
         s.strokeWidth = 0.4f; s.color = 0x29FFFFFF; r.set(px - PINCH_R * 0.76f, py - PINCH_R * 0.76f, px + PINCH_R * 0.76f, py + PINCH_R * 0.76f); c.drawArc(r, 180f, 108f, false, s)
         spokes(c, px, py, PINCH_R * 0.72f, Deck.pinchAng, 3, 0x40FFFFFF)
         fill(0xFFB08A4E.toInt()); c.drawCircle(px, py, 0.8f, p)
-        // The deck's tape guides, posts at either end of the head plate
-        steel(-28.5f, 32.8f + back * 0.4f, 1.0f); steel(28.5f, 32.8f + back * 0.4f, 1.0f)
+        // The deck's tape guides, posts at either end of the head plate. 12 Dec 2026, Mechack's mockup: turned
+        // parts, each a flanged steel collar with its polished post standing out of it, throwing a shadow
+        for (gx in floatArrayOf(-28.5f, 28.5f)) {
+            val gy = 32.8f + back * 0.4f
+            fill(Color.BLACK.a(0.5f)); c.drawCircle(gx + 0.25f, gy + 0.45f, 1.55f, p)
+            shade(RadialGradient(gx - 0.5f, gy - 0.5f, 2.2f, intArrayOf(0xFFB0B7BE.toInt(), 0xFF5D646C.toInt(), 0xFF2E343A.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP))
+            c.drawCircle(gx, gy, 1.45f, p); p.shader = null
+            s.strokeWidth = 0.1f; s.color = 0x40000000; c.drawCircle(gx, gy, 1.15f, s)
+            steel(gx, gy, 0.85f)
+            fill(Color.WHITE.a(0.85f)); c.drawCircle(gx - 0.28f, gy - 0.3f, 0.2f, p)
+        }
     }
 
     /**
@@ -2194,10 +2300,16 @@ class Painter(ctx: Context) {
         val ink = 0xFF1E1E1E.toInt()
         val h = heat * heat * (3 - 2 * heat)
         // the two dots, printed in gold, and what to do with them
+        // 12 Dec 2026, Mechack's mockup: the contacts are domed, embossed through the label, each sitting in a
+        // pressed ring with its own catch of light
         for (dx in floatArrayOf(1.6f, 4.6f)) {
-            p.shader = RadialGradient(dx - 0.3f, -0.9f, 1.2f, 0xFFF1D98A.toInt(), 0xFFA9832E.toInt(), Shader.TileMode.CLAMP)
+            s.strokeWidth = 0.14f; s.color = 0x40000000; c.drawCircle(dx + 0.05f, -0.52f, 1.2f, s)
+            s.strokeWidth = 0.1f; s.color = Color.WHITE.a(0.7f); c.drawCircle(dx - 0.05f, -0.68f, 1.2f, s)
+            fill(Color.BLACK.a(0.3f)); c.drawCircle(dx + 0.12f, -0.45f, 0.98f, p)
+            shade(RadialGradient(dx - 0.35f, -0.95f, 1.4f, intArrayOf(0xFFFFF1C2.toInt(), 0xFFE0BC5C.toInt(), 0xFF8A6A22.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
             c.drawCircle(dx, -0.6f, 0.95f, p); p.shader = null
-            s.strokeWidth = 0.12f; s.color = 0x66000000; c.drawCircle(dx, -0.6f, 0.95f, s)
+            s.strokeWidth = 0.1f; s.color = 0x66000000; c.drawCircle(dx, -0.6f, 0.95f, s)
+            fill(Color.WHITE.a(0.85f)); c.drawCircle(dx - 0.32f, -0.95f, 0.18f, p)
         }
         print(c, "PRESS", 3.1f, 2.6f, 1.35f, ink, true, Paint.Align.CENTER, 0.12f)
         // the strip: black when cold; warmed, it shows the charge from the left
@@ -2213,7 +2325,16 @@ class Painter(ctx: Context) {
             c.drawRect(reach - 1.2f, t0, reach, t1, p); p.shader = null
             c.restore()
         }
-        s.strokeWidth = 0.12f; s.color = 0x55000000; r.set(x0, t0, x1, t1); c.drawRoundRect(r, 0.3f, 0.3f, s)
+        // its cells, ten of them, and the strip's glazing: a window set into the label, shadowed under its top edge
+        // and glassed over with a bright line along the top
+        s.strokeWidth = 0.1f; s.color = 0xCC0E0E0E.toInt()
+        for (i in 1 until 10) { val tx = x0 + (x1 - x0) * i / 10f; c.drawLine(tx, t0, tx, t1, s) }
+        shade(LinearGradient(0f, t0, 0f, t1, intArrayOf(Color.BLACK.a(0.45f), 0, Color.WHITE.a(0.10f)), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP))
+        r.set(x0, t0, x1, t1); c.drawRoundRect(r, 0.3f, 0.3f, p); p.shader = null
+        shade(LinearGradient(0f, t0, 0f, t0 + (t1 - t0) * 0.45f, Color.WHITE.a(0.28f), 0, Shader.TileMode.CLAMP))
+        r.set(x0 + 0.15f, t0 + 0.1f, x1 - 0.15f, t0 + (t1 - t0) * 0.45f); c.drawRoundRect(r, 0.2f, 0.2f, p); p.shader = null
+        s.strokeWidth = 0.18f; s.color = 0x66000000; r.set(x0, t0, x1, t1); c.drawRoundRect(r, 0.3f, 0.3f, s)
+        s.strokeWidth = 0.1f; s.color = Color.WHITE.a(0.8f); r.set(x0 - 0.12f, t0 - 0.12f, x1 + 0.12f, t1 + 0.12f); c.drawRoundRect(r, 0.4f, 0.4f, s)
         // the scale printed under it
         for (i in 0..4) { val tx = x0 + (x1 - x0) * i / 4f; fill(ink); c.drawRect(tx - 0.06f, t1 + 0.2f, tx + 0.06f, t1 + 0.75f, p) }
         print(c, "REPLACE", x0, 2.75f, 1.3f, 0xFFB0281A.toInt(), true, Paint.Align.LEFT, 0.08f)
@@ -2399,7 +2520,7 @@ class Painter(ctx: Context) {
 
         val C = G.comp ?: return
         // in the tape's millimetres, now the hole is cut to the tape (14 Nov 2026)
-        val cr = 3.2f * G.k
+        val cr = PlayerGeom.HOLE_R * G.k
         val lip = PlayerGeom.LIP * G.k
         // 1 the cut: the lid's polished bevel turning down into the hole
         val O = RectF(C.left - lip, C.top - lip, C.right + lip, C.bottom + lip)
@@ -2410,6 +2531,9 @@ class Painter(ctx: Context) {
         val Fl = RectF(C.left + d, C.top + d * 1.15f, C.right - d, C.bottom - d * 0.85f)
         c.save(); path.reset(); path.addRoundRect(C, cr, cr, Path.Direction.CW); c.clipPath(path)
         val wall = 0xFF2B323A.toInt()
+        // 12 Dec 2026: the hole's own dark first. The walls run to the floor's square corners and the floor is
+        // rounded, so the bevel's tint showed through in a small sharp triangle at each corner
+        fill(darken(wall, 0.5f)); c.drawRect(C, p)
         fun quad(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float, dx: Float, dy: Float, col: Int) {
             path.reset(); path.moveTo(ax, ay); path.lineTo(bx, by); path.lineTo(cx, cy); path.lineTo(dx, dy); path.close(); fill(col); c.drawPath(path, p)
         }
@@ -2476,29 +2600,61 @@ class Painter(ctx: Context) {
         c.save(); path.reset(); path.addRoundRect(B, cr, cr, Path.Direction.CW); c.clipPath(path)
         p.shader = LinearGradient(0f, B.top, 0f, B.top + lip * 2.4f, Color.BLACK.a(0.7f), 0, Shader.TileMode.CLAMP); c.drawRect(B, p)
         p.shader = LinearGradient(B.left, 0f, B.left + lip * 2f, 0f, Color.BLACK.a(0.5f), 0, Shader.TileMode.CLAMP); c.drawRect(B, p); p.shader = null
+        // 12 Dec 2026: the bay's far walls, facing the light, catch it, so the hole has depth as the compartment's does
+        p.shader = LinearGradient(0f, B.bottom, 0f, B.bottom - lip * 1.6f, Color.WHITE.a(0.12f), 0, Shader.TileMode.CLAMP); c.drawRect(B, p)
+        p.shader = LinearGradient(B.right, 0f, B.right - lip * 1.4f, 0f, Color.WHITE.a(0.07f), 0, Shader.TileMode.CLAMP); c.drawRect(B, p); p.shader = null
         // the cell, in millimetres, lying along the bay
         val k = G.k
         c.save(); c.translate(B.centerX(), B.centerY()); if (!G.wide) c.rotate(0f) else c.rotate(90f); c.scale(k, k)
         // 14 Nov 2026, Mechack: the Walkman's own battery, the flat "gumstick" NiMH (about 67 × 16.7 × 6 mm)
         val L = 66.8f; val D = 16.7f
         // contacts: a coil spring at the negative end, a plate at the positive
-        s.shader = null; s.strokeWidth = 0.7f; s.color = 0xFFC9CED4.toInt()
-        val sx0 = -L / 2 - 2.6f
-        path.reset(); path.moveTo(sx0, -D * 0.22f)
-        for (i in 0..5) { val xx = sx0 + i * 0.42f; path.lineTo(xx + 0.21f, if (i % 2 == 0) D * 0.22f else -D * 0.22f) }
-        c.drawPath(path, s)
-        fill(0xFFB9BEC4.toInt()); r.set(L / 2 + 0.2f, -D * 0.25f, L / 2 + 1.2f, D * 0.25f); c.drawRect(r, p)
+        // 12 Dec 2026, Mechack's mockup: the contacts as the pressed and wound steel they are. The negative coil
+        // is seen side on, each turn a loop whose far half sits dark behind and near half bright in front; the
+        // positive plate is stamped with a dimple where the cell's cap bears on it
+        s.shader = null
+        val sx0 = -L / 2 - 2.8f; val cr0 = D * 0.24f
+        for (i in 0 until 6) {
+            val xx = sx0 + i * 0.44f
+            r.set(xx - 0.3f, -cr0, xx + 0.3f, cr0)
+            s.strokeWidth = 0.32f; s.color = 0xFF5D646C.toInt(); c.drawArc(r, 90f, 180f, false, s)
+            s.strokeWidth = 0.36f; s.shader = LinearGradient(0f, -cr0, 0f, cr0, intArrayOf(0xFFF4F6F8.toInt(), 0xFFB9BEC4.toInt(), 0xFF6B7178.toInt()), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
+            c.drawArc(r, -90f, 180f, false, s); s.shader = null
+        }
+        shade(LinearGradient(L / 2 + 0.2f, 0f, L / 2 + 1.3f, 0f, intArrayOf(0xFFE9ECEF.toInt(), 0xFF9AA1A8.toInt(), 0xFF5D646C.toInt()), null, Shader.TileMode.CLAMP))
+        r.set(L / 2 + 0.2f, -D * 0.27f, L / 2 + 1.3f, D * 0.27f); c.drawRoundRect(r, 0.2f, 0.2f, p); p.shader = null
+        fill(0xFF6B7178.toInt()); c.drawCircle(L / 2 + 0.6f, 0f, 0.4f, p); fill(Color.WHITE.a(0.6f)); c.drawCircle(L / 2 + 0.5f, -0.12f, 0.15f, p)
         // its shadow on the floor, spreading and falling away as the spring lifts it
         fill(Color.BLACK.a(0.5f - 0.15f * pop)); p.setShadowLayer(2.2f + 3.5f * pop, 0.6f + 1.4f * pop, 1.2f + 2.6f * pop, Color.BLACK.a(0.8f - 0.2f * pop))
         r.set(-L / 2, -D / 2, L / 2, D / 2); c.drawRoundRect(r, 1.5f, 1.5f, p); p.clearShadowLayer()
         // risen: nearer the eye, so a little larger and up the screen
         c.translate(-0.8f * pop, -1.6f * pop); c.scale(1f + 0.06f * pop, 1f + 0.06f * pop)
         // the pack: flat, its long edges rounded over, in the lime green these packs wear, lit along its upper edge
+        // 12 Dec 2026: drawn at full strength. It had kept the shadow's opacity, so the pack showed half see-through,
+        // a dull olive over the bay's dark rather than the lime these packs wear
+        p.color = Color.BLACK
         p.shader = LinearGradient(0f, -D / 2, 0f, D / 2, intArrayOf(0xFFC6EC7A.toInt(), 0xFF9BD14B.toInt(), 0xFF86BE3A.toInt(), 0xFF4F7A1C.toInt()), floatArrayOf(0f, 0.18f, 0.8f, 1f), Shader.TileMode.CLAMP)
         r.set(-L / 2, -D / 2, L / 2, D / 2); c.drawRoundRect(r, 2.2f, 2.2f, p); p.shader = null
-        // the white label across most of its face, with its printing
-        fill(0xFFF4F5F1.toInt()); r.set(-L / 2 + 6.5f, -D / 2 + 2f, L / 2 - 5.5f, D / 2 - 2f); c.drawRoundRect(r, 0.6f, 0.6f, p)
+        // 12 Dec 2026, Mechack's mockup: the pack read flat. It is a cell in a shrink wrap now: the wrap's ends
+        // crimped over the cell's shoulders, fine creases running in, and the label printed under the wrap,
+        // a warm white that rounds with the pack, its gloss laid over everything (below)
+        for (sgn in floatArrayOf(-1f, 1f)) {
+            val ex = sgn * L / 2
+            shade(LinearGradient(ex, 0f, ex - sgn * 1.8f, 0f, Color.BLACK.a(0.38f), 0, Shader.TileMode.CLAMP))
+            r.set(min(ex, ex - sgn * 1.8f), -D / 2, max(ex, ex - sgn * 1.8f), D / 2); c.drawRect(r, p); p.shader = null
+            s.strokeWidth = 0.1f
+            for (i in 0 until 7) {
+                val yy = -D / 2 + D * (i + 0.5f) / 7f
+                s.color = Color.BLACK.a(0.28f); c.drawLine(ex, yy, ex - sgn * (0.9f + (i % 2) * 0.5f), yy + 0.2f, s)
+                s.color = Color.WHITE.a(0.18f); c.drawLine(ex, yy + 0.18f, ex - sgn * (0.7f + (i % 2) * 0.4f), yy + 0.38f, s)
+            }
+        }
+        r.set(-L / 2 + 6.5f, -D / 2 + 2f, L / 2 - 5.5f, D / 2 - 2f)
+        shade(LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFFFBFBF7.toInt(), 0xFFF1F0E9.toInt(), 0xFFDAD8CE.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP))
+        c.drawRoundRect(r, 0.6f, 0.6f, p); p.shader = null
         s.strokeWidth = 0.18f; s.color = 0x22000000; c.drawRoundRect(r, 0.6f, 0.6f, s)
+        // the label's printed rule round its edge, as these labels carry
+        s.strokeWidth = 0.1f; s.color = 0x30000000; r.inset(0.6f, 0.6f); c.drawRoundRect(r, 0.4f, 0.4f, s)
         print(c, "+", -L / 2 + 9f, 1.4f, 4.4f, 0xFF1E1E1E.toInt(), true, Paint.Align.CENTER, 0f)
         print(c, "Ni-MH", -L / 2 + 17.5f, -0.6f, 2.6f, 0xFF1E1E1E.toInt(), true, Paint.Align.CENTER, 0.2f)
         print(c, "1.2V  1400mAh", -L / 2 + 17.5f, 2.6f, 2f, 0xFF1E1E1E.toInt(), false, Paint.Align.CENTER, 0.1f)
@@ -2508,10 +2664,26 @@ class Painter(ctx: Context) {
         // go and, after a few seconds, it cools away again.
         tester(c, heat)
         fill(0xFF1E1E1E.toInt()); c.drawRect(L / 2 - 8.5f, -2.4f, L / 2 - 8f, 2.4f, p)   // the "−" bar, as printed on the real thing
-        // the metal contacts at each end
+        // the wrap's gloss, over the label and the tester as the film lies over them: a crisp specular band
+        // along the upper shoulder, a soft reflected one along the lower, the edges rolling away into shade, and
+        // a streak that slides along the pack as the phone tilts
+        c.save(); path.reset(); r.set(-L / 2, -D / 2, L / 2, D / 2); path.addRoundRect(r, 2.2f, 2.2f, Path.Direction.CW); c.clipPath(path)
+        val gy = Light.y.coerceIn(-1f, 1f) * 0.04f
+        shade(LinearGradient(0f, -D / 2, 0f, D / 2,
+            intArrayOf(Color.BLACK.a(0.30f), Color.WHITE.a(0.62f), Color.WHITE.a(0.10f), 0, 0, Color.BLACK.a(0.16f), Color.WHITE.a(0.14f), Color.BLACK.a(0.40f)),
+            floatArrayOf(0f, 0.09f + gy, 0.17f + gy, 0.3f, 0.62f, 0.8f, 0.88f, 1f), Shader.TileMode.CLAMP))
+        c.drawRect(r, p)
+        val gx = -L / 2 + L * (0.32f + 0.28f * Light.x.coerceIn(-1f, 1f))
+        shade(LinearGradient(gx - 7f, 0f, gx + 7f, 0f, intArrayOf(0, Color.WHITE.a(0.16f), 0), null, Shader.TileMode.CLAMP))
+        c.drawRect(r, p); p.shader = null
+        c.restore()
+        // the nickel caps at each end, each with the two weld dots that hold its tab
         p.shader = LinearGradient(0f, -3f, 0f, 3f, intArrayOf(0xFFF4F5F6.toInt(), 0xFF8D949B.toInt(), 0xFF4D5258.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
         r.set(-L / 2 - 0.2f, -D * 0.26f, -L / 2 + 0.9f, D * 0.26f); c.drawRoundRect(r, 0.3f, 0.3f, p)
         r.set(L / 2 - 0.9f, -D * 0.2f, L / 2 + 0.2f, D * 0.2f); c.drawRoundRect(r, 0.3f, 0.3f, p); p.shader = null
+        for (ex in floatArrayOf(-L / 2 + 0.35f, L / 2 - 0.35f)) for (dy in floatArrayOf(-1.3f, 1.3f)) {
+            fill(0xFF4D5258.toInt()); c.drawCircle(ex, dy, 0.22f, p); fill(Color.WHITE.a(0.5f)); c.drawCircle(ex - 0.06f, dy - 0.07f, 0.08f, p)
+        }
         c.restore()
         c.restore()
         s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.55f); c.drawRoundRect(B, cr, cr, s)
@@ -2532,6 +2704,10 @@ class Painter(ctx: Context) {
         falloff(c, Ld, lr)
         chamferEdge(c, Ld, lr, cw, F)
         s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.42f); r.set(Ld.left - dp(0.5f), Ld.top - dp(0.5f), Ld.right + dp(0.5f), Ld.bottom + dp(0.5f)); c.drawRoundRect(r, lr, lr, s)
+        // 12 Dec 2026: the seam's lit edge (a champagne coachline on the coachlined finishes), exactly as the cover's
+        // lid has it, so the lid's edge is one treatment on both screens
+        s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f)
+        r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s)
         return RectF(Ld.left + cw, Ld.top + cw, Ld.right - cw, Ld.bottom - cw)
     }
 
@@ -2593,14 +2769,20 @@ class Painter(ctx: Context) {
         val kl = if (at2 != null) min(dp(78f), (at2[1] - at2[0]) * 0.135f) else min(dp(78f), len * 0.12f)
         // 11 Dec 2026: the knuckles alone, in the black between the two lids' frames. Their leaves lay over
         // the battery bay's edge and the lids' chamfers; hidden under the lids, as a coachbuilt hinge's are
-        val bw = dp(10f)
+        // 12 Dec 2026, Mechack: the knuckles were wider than that black and lay over both lids' chamfers. In the
+        // bezel they are sized to it: the gap between the two lids is two frames, and each barrel fills most of it,
+        // the same black showing either side, so they sit in the frame and touch neither lid
+        val bw = if (bezelK > 0f) PlayerGeom.FRAME * 2f * bezelK * 0.7f else dp(10f)
+        val sh = min(1f, bw / dp(10f))
         c.save()
         if (across) { c.translate(0f, at); c.rotate(-90f); c.translate(-at, 0f) }
+        // and their shadows stay in the black too, never reaching a lid
+        if (bezelK > 0f) { val g = PlayerGeom.FRAME * bezelK; c.clipRect(at - g, from, at + g, to) }
         for (cy in at2 ?: floatArrayOf(from + len * 0.2f, from + len * 0.8f)) {
             val x = if (across) at else at
             // the barrel: a polished cylinder, its pin showing at each end
             r.set(x - bw / 2, cy - kl / 2, x + bw / 2, cy + kl / 2)
-            fill(Color.BLACK.a(0.6f * alpha)); p.setShadowLayer(dp(4f), dp(1f), dp(2f), Color.BLACK.a(0.8f * alpha)); c.drawRoundRect(r, bw / 2, bw / 2, p); p.clearShadowLayer()
+            fill(Color.BLACK.a(0.6f * alpha)); p.setShadowLayer(dp(4f) * sh, dp(1f) * sh, dp(2f) * sh, Color.BLACK.a(0.8f * alpha)); c.drawRoundRect(r, bw / 2, bw / 2, p); p.clearShadowLayer()
             p.shader = LinearGradient(r.left, 0f, r.right, 0f, intArrayOf(0xFF4D5258.toInt().a(alpha), 0xFFF4F5F6.toInt().a(alpha), 0xFFB9BEC4.toInt().a(alpha), 0xFF6B7178.toInt().a(alpha), 0xFF2A2E33.toInt().a(alpha)), floatArrayOf(0f, 0.3f, 0.45f, 0.75f, 1f), Shader.TileMode.CLAMP)
             c.drawRoundRect(r, bw / 2, bw / 2, p); p.shader = null
             // where door knuckle meets body knuckle
@@ -2618,7 +2800,8 @@ class Painter(ctx: Context) {
      * the screen's own rounded corners [rad], the metal darkens as it turns away, and a thin
      * machined chamfer just inside catches the light on the side the light comes from.
      */
-    fun edge(c: Canvas, w: Float, h: Float, rad: Float) {
+    fun edge(c: Canvas, w: Float, h: Float, rad: Float, alpha: Float = 1f) {
+        if (alpha < 1f) { c.saveLayerAlpha(0f, 0f, w, h, (alpha * 255).toInt()); edge(c, w, h, rad); c.restore(); return }
         val e = dp(9f)
         // the turn-down: a soft shade gathering at the edge
         s.shader = null; s.color = Color.BLACK.a(0.62f); s.strokeWidth = e
@@ -3147,8 +3330,9 @@ class Painter(ctx: Context) {
         // the door's foot, which looked like a fault. The shelf is a tray sunk into the door now, as tall as
         // the compartment and the battery bay opposite, top to top and foot to foot, and the tapes stay in it
         val clipR = well ?: panel
-        val clipRad = if (well != null) dp(10f) else rad
         val lux = well != null && bezelK > 0f
+        // 12 Dec 2026: in the bezel, the tray's corners are the compartment's, so the two cuts match corner for corner
+        val clipRad = if (lux) PlayerGeom.HOLE_R * bezelK else if (well != null) dp(10f) else rad
         if (well != null) {
             if (lux) {
                 // 11 Dec 2026, Mechack: the shelf looked cheap. It is a case now, as a watchmaker lines one: the
