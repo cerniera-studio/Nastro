@@ -396,11 +396,14 @@ class StageView(ctx: Context) : View(ctx) {
             // the shelf's tray runs from the compartment's top to the battery bay's foot, lips included
             val d = deck; val comp = d?.comp; val cl = d?.cell
             if (d != null && comp != null && cl != null) {
-                val lip = PlayerGeom.LIP * d.k
-                // 11 Dec 2026: cut into the door's lid as the compartment is into the body's, mirror for mirror
+                // 11 Dec 2026: cut into the door's lid as the compartment is into the body's, mirror for mirror.
+                // 12 Dec 2026, Mechack: the tray's cut ran over the lid's chamfer to the black frame at its top
+                // and foot. The tray had kept its old lip on top of the cut's own, so its bevel stood a lip
+                // proud of the compartment's. Now it is the compartment and battery bay reflected in the crease,
+                // edge for edge: the same metal round it on every side as the holes opposite have
                 val ins = (PlayerGeom.INSET + PlayerGeom.LIP) * d.k
                 painter.bezelK = d.k
-                shelfWell.set(max(L, ins), comp.top - lip, half - ins, cl.bottom + lip)
+                shelfWell.set(max(max(L, ins), Wf - comp.right), comp.top, min(half - ins, Wf - comp.left), cl.bottom)
                 shelfArea.set(shelfWell.left + dp(4f), shelfWell.top + dp(2f), shelfWell.right - dp(4f), shelfWell.bottom - dp(2f))
                 useWell = true
             } else {
@@ -616,8 +619,18 @@ class StageView(ctx: Context) : View(ctx) {
         else if (open) painter.hinge(c, fw / 2f, 0f, fh.toFloat(), false, at2 = at2)
         // a tape in the hand rides over everything, the hinge included
         drawCarry(c, G, now)
-        // the metal turns down under the bezel, all round the glass
-        painter.edge(c, fw.toFloat(), fh.toFloat(), screenRadius())
+        // the metal turns down under the bezel, all round the glass: only where metal runs to the glass. 12 Dec
+        // 2026, Mechack: the open screen's frame was untidy. Its black frame (and the cover's) already is the
+        // edge, and this turn-down, drawn over it, laid a grey line and a shade across the frame, lit on one
+        // side and dark on the other. So it shows only where the metal reaches the glass: the tabletop deck,
+        // and the cover's shelf as it slides in over the face
+        val edgeA = when {
+            open && !stacked -> if (painter.bezelK > 0f) 0f else 1f
+            open -> 1f
+            G.lid != null -> view.coerceIn(0f, 1f)
+            else -> 1f
+        }
+        if (edgeA > 0.01f) painter.edge(c, fw.toFloat(), fh.toFloat(), screenRadius(), edgeA)
 
         val busy = Deck.animating() || Deck.mode == Deck.Mode.PLAY || swing < 1f || shake > 0 || abs(view - viewTarget) > 0.001f ||
             !scroller.isFinished || keysSettling || roomSettling || glyphNow != glyphTarget || orderNow != orderTarget || railWake > 0.01f || lean.any { abs(it) > 0.05f } || proximity.values.any { it > 0.02f } || (pressed != null && now - pressedAt < 200) || live.cellPop > 0f || carry != null || homeSlot != null || cardNow != (if (cardShown) 1f else 0f)

@@ -405,6 +405,8 @@ class PlayerGeom private constructor(val kind: Kind, val x: Float, val w: Float)
         const val INSET = FRAME + CHAMF + METAL
         /** mm either side of the tape's centre to each hinge knuckle: level with the shell's end screws (8 Dec 2026). */
         const val HINGE_SPAN = 46f
+        /** mm: the corner radius of every hole cut through the lid (compartment and shelf tray), inside its lip. */
+        const val HOLE_R = 3.2f
 
         private fun bayTall(x: Float, y: Float, w: Float, h: Float, bleed: RectF?, mm: Float, cy: Float = -1f, lidTop: Float = -1f): PlayerGeom = PlayerGeom(Kind.BAY, x, w).apply {
             this.y = y; this.h = h
@@ -2399,7 +2401,7 @@ class Painter(ctx: Context) {
 
         val C = G.comp ?: return
         // in the tape's millimetres, now the hole is cut to the tape (14 Nov 2026)
-        val cr = 3.2f * G.k
+        val cr = PlayerGeom.HOLE_R * G.k
         val lip = PlayerGeom.LIP * G.k
         // 1 the cut: the lid's polished bevel turning down into the hole
         val O = RectF(C.left - lip, C.top - lip, C.right + lip, C.bottom + lip)
@@ -2410,6 +2412,9 @@ class Painter(ctx: Context) {
         val Fl = RectF(C.left + d, C.top + d * 1.15f, C.right - d, C.bottom - d * 0.85f)
         c.save(); path.reset(); path.addRoundRect(C, cr, cr, Path.Direction.CW); c.clipPath(path)
         val wall = 0xFF2B323A.toInt()
+        // 12 Dec 2026: the hole's own dark first. The walls run to the floor's square corners and the floor is
+        // rounded, so the bevel's tint showed through in a small sharp triangle at each corner
+        fill(darken(wall, 0.5f)); c.drawRect(C, p)
         fun quad(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float, dx: Float, dy: Float, col: Int) {
             path.reset(); path.moveTo(ax, ay); path.lineTo(bx, by); path.lineTo(cx, cy); path.lineTo(dx, dy); path.close(); fill(col); c.drawPath(path, p)
         }
@@ -2532,6 +2537,10 @@ class Painter(ctx: Context) {
         falloff(c, Ld, lr)
         chamferEdge(c, Ld, lr, cw, F)
         s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.42f); r.set(Ld.left - dp(0.5f), Ld.top - dp(0.5f), Ld.right + dp(0.5f), Ld.bottom + dp(0.5f)); c.drawRoundRect(r, lr, lr, s)
+        // 12 Dec 2026: the seam's lit edge (a champagne coachline on the coachlined finishes), exactly as the cover's
+        // lid has it, so the lid's edge is one treatment on both screens
+        s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f)
+        r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s)
         return RectF(Ld.left + cw, Ld.top + cw, Ld.right - cw, Ld.bottom - cw)
     }
 
@@ -2593,14 +2602,20 @@ class Painter(ctx: Context) {
         val kl = if (at2 != null) min(dp(78f), (at2[1] - at2[0]) * 0.135f) else min(dp(78f), len * 0.12f)
         // 11 Dec 2026: the knuckles alone, in the black between the two lids' frames. Their leaves lay over
         // the battery bay's edge and the lids' chamfers; hidden under the lids, as a coachbuilt hinge's are
-        val bw = dp(10f)
+        // 12 Dec 2026, Mechack: the knuckles were wider than that black and lay over both lids' chamfers. In the
+        // bezel they are sized to it: the gap between the two lids is two frames, and each barrel fills most of it,
+        // the same black showing either side, so they sit in the frame and touch neither lid
+        val bw = if (bezelK > 0f) PlayerGeom.FRAME * 2f * bezelK * 0.7f else dp(10f)
+        val sh = min(1f, bw / dp(10f))
         c.save()
         if (across) { c.translate(0f, at); c.rotate(-90f); c.translate(-at, 0f) }
+        // and their shadows stay in the black too, never reaching a lid
+        if (bezelK > 0f) { val g = PlayerGeom.FRAME * bezelK; c.clipRect(at - g, from, at + g, to) }
         for (cy in at2 ?: floatArrayOf(from + len * 0.2f, from + len * 0.8f)) {
             val x = if (across) at else at
             // the barrel: a polished cylinder, its pin showing at each end
             r.set(x - bw / 2, cy - kl / 2, x + bw / 2, cy + kl / 2)
-            fill(Color.BLACK.a(0.6f * alpha)); p.setShadowLayer(dp(4f), dp(1f), dp(2f), Color.BLACK.a(0.8f * alpha)); c.drawRoundRect(r, bw / 2, bw / 2, p); p.clearShadowLayer()
+            fill(Color.BLACK.a(0.6f * alpha)); p.setShadowLayer(dp(4f) * sh, dp(1f) * sh, dp(2f) * sh, Color.BLACK.a(0.8f * alpha)); c.drawRoundRect(r, bw / 2, bw / 2, p); p.clearShadowLayer()
             p.shader = LinearGradient(r.left, 0f, r.right, 0f, intArrayOf(0xFF4D5258.toInt().a(alpha), 0xFFF4F5F6.toInt().a(alpha), 0xFFB9BEC4.toInt().a(alpha), 0xFF6B7178.toInt().a(alpha), 0xFF2A2E33.toInt().a(alpha)), floatArrayOf(0f, 0.3f, 0.45f, 0.75f, 1f), Shader.TileMode.CLAMP)
             c.drawRoundRect(r, bw / 2, bw / 2, p); p.shader = null
             // where door knuckle meets body knuckle
@@ -2618,7 +2633,8 @@ class Painter(ctx: Context) {
      * the screen's own rounded corners [rad], the metal darkens as it turns away, and a thin
      * machined chamfer just inside catches the light on the side the light comes from.
      */
-    fun edge(c: Canvas, w: Float, h: Float, rad: Float) {
+    fun edge(c: Canvas, w: Float, h: Float, rad: Float, alpha: Float = 1f) {
+        if (alpha < 1f) { c.saveLayerAlpha(0f, 0f, w, h, (alpha * 255).toInt()); edge(c, w, h, rad); c.restore(); return }
         val e = dp(9f)
         // the turn-down: a soft shade gathering at the edge
         s.shader = null; s.color = Color.BLACK.a(0.62f); s.strokeWidth = e
@@ -3147,8 +3163,9 @@ class Painter(ctx: Context) {
         // the door's foot, which looked like a fault. The shelf is a tray sunk into the door now, as tall as
         // the compartment and the battery bay opposite, top to top and foot to foot, and the tapes stay in it
         val clipR = well ?: panel
-        val clipRad = if (well != null) dp(10f) else rad
         val lux = well != null && bezelK > 0f
+        // 12 Dec 2026: in the bezel, the tray's corners are the compartment's, so the two cuts match corner for corner
+        val clipRad = if (lux) PlayerGeom.HOLE_R * bezelK else if (well != null) dp(10f) else rad
         if (well != null) {
             if (lux) {
                 // 11 Dec 2026, Mechack: the shelf looked cheap. It is a case now, as a watchmaker lines one: the
