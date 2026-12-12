@@ -679,6 +679,7 @@ class Painter(ctx: Context) {
             // the turned sheen: two lobes facing the light and away from it, standing still as the pack turns
             if (rad > HUB + 0.6f) {
                 c.save(); path.reset(); path.addCircle(px, RY, rad, Path.Direction.CW); path.addCircle(px, RY, HUB + 0.3f, Path.Direction.CCW); c.clipPath(path)
+                p.color = Color.BLACK
                 val sw = SweepGradient(px, RY, intArrayOf(0, Color.WHITE.a(0.20f), 0, 0, Color.WHITE.a(0.09f), 0, 0),
                     floatArrayOf(0f, 0.07f, 0.16f, 0.43f, 0.5f, 0.59f, 1f))
                 val m = Matrix(); m.setRotate(sheenAt - 25f, px, RY); sw.setLocalMatrix(m)
@@ -708,7 +709,7 @@ class Painter(ctx: Context) {
                 fill(Color.BLACK.a(0.35f)); c.drawCircle(0.25f, 0.4f, HUB + 0.15f, p)
                 fill(sh.hub); c.drawCircle(0f, 0f, HUB, p)
                 val lo = cos(lightA) * HUB * 0.45f; val la = sin(lightA) * HUB * 0.45f
-                p.shader = RadialGradient(lo, la, HUB * 1.7f, intArrayOf(Color.WHITE.a(0.34f), 0, Color.BLACK.a(0.32f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+                shade(RadialGradient(lo, la, HUB * 1.7f, intArrayOf(Color.WHITE.a(0.34f), 0, Color.BLACK.a(0.32f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
                 c.drawCircle(0f, 0f, HUB, p); p.shader = null
                 // the flange's rim and the groove inside it
                 val lDeg = lightA * 180f / PI.toFloat()
@@ -732,7 +733,7 @@ class Painter(ctx: Context) {
                 }
                 c.restore()
                 // the bore, sunk in shadow, its lip lit on the far side
-                p.shader = RadialGradient(-cos(lightA) * 1.4f, -sin(lightA) * 1.4f, 5.4f, intArrayOf(0xFF000000.toInt(), 0xFF101215.toInt(), 0xFF22262B.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+                shade(RadialGradient(-cos(lightA) * 1.4f, -sin(lightA) * 1.4f, 5.4f, intArrayOf(0xFF000000.toInt(), 0xFF101215.toInt(), 0xFF22262B.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP))
                 c.drawCircle(0f, 0f, 4.6f, p); p.shader = null
                 r.set(-4.6f, -4.6f, 4.6f, 4.6f); s.strokeWidth = 0.25f; s.color = Color.WHITE.a(0.28f); c.drawArc(r, lDeg + 125f, 110f, false, s)
                 // the drive teeth, each lit by where it faces now
@@ -815,7 +816,7 @@ class Painter(ctx: Context) {
         // cross cut with a lit edge, rather than flat grey discs
         for ((sx, sy) in listOf(-46f to -27.5f, 46f to -27.5f, -46f to 27.5f, 46f to 27.5f, 0f to 27f)) {
             fill(Color.BLACK.a(0.45f)); c.drawCircle(sx + 0.15f, sy + 0.25f, 1.85f, p)
-            p.shader = RadialGradient(sx - 0.55f, sy - 0.6f, 2.3f, intArrayOf(0xFFF4F6F8.toInt(), 0xFFAEB4BA.toInt(), 0xFF5A6067.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+            shade(RadialGradient(sx - 0.55f, sy - 0.6f, 2.3f, intArrayOf(0xFFF4F6F8.toInt(), 0xFFAEB4BA.toInt(), 0xFF5A6067.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
             c.drawCircle(sx, sy, 1.6f, p); p.shader = null
             s.strokeWidth = 0.14f; s.color = 0x66000000; c.drawCircle(sx, sy, 1.6f, s)
             s.strokeCap = Paint.Cap.ROUND
@@ -1016,7 +1017,7 @@ class Painter(ctx: Context) {
         // 12 Dec 2026, Mechack's mockup: the head as a machined part. It stands on a pressed bracket with ears,
         // screwed down at one side and on its azimuth screw at the other; the can is polished, chamfered at its
         // shoulders, its face a darker lapped band where the tape runs, the gap a hairline in it
-        p.shader = LinearGradient(0f, 32.9f + back, 0f, 34.9f + back, intArrayOf(0xFFB9C0C7.toInt(), 0xFF6B737B.toInt()), null, Shader.TileMode.CLAMP)
+        shade(LinearGradient(0f, 32.9f + back, 0f, 34.9f + back, intArrayOf(0xFFB9C0C7.toInt(), 0xFF6B737B.toInt()), null, Shader.TileMode.CLAMP))
         p.setShadowLayer(0.5f, 0.2f, 0.4f, 0x99000000.toInt())
         r.set(-8.4f, 32.9f + back, 8.4f, 34.9f + back); c.drawRoundRect(r, 1f, 1f, p); p.clearShadowLayer(); p.shader = null
         s.strokeWidth = 0.12f; s.color = Color.WHITE.a(0.45f); c.drawLine(-8f, 33.0f + back, 8f, 33.0f + back, s)
@@ -1076,7 +1077,7 @@ class Painter(ctx: Context) {
         for (gx in floatArrayOf(-28.5f, 28.5f)) {
             val gy = 32.8f + back * 0.4f
             fill(Color.BLACK.a(0.5f)); c.drawCircle(gx + 0.25f, gy + 0.45f, 1.55f, p)
-            p.shader = RadialGradient(gx - 0.5f, gy - 0.5f, 2.2f, intArrayOf(0xFFB0B7BE.toInt(), 0xFF5D646C.toInt(), 0xFF2E343A.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            shade(RadialGradient(gx - 0.5f, gy - 0.5f, 2.2f, intArrayOf(0xFFB0B7BE.toInt(), 0xFF5D646C.toInt(), 0xFF2E343A.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP))
             c.drawCircle(gx, gy, 1.45f, p); p.shader = null
             s.strokeWidth = 0.1f; s.color = 0x40000000; c.drawCircle(gx, gy, 1.15f, s)
             steel(gx, gy, 0.85f)
@@ -2305,7 +2306,7 @@ class Painter(ctx: Context) {
             s.strokeWidth = 0.14f; s.color = 0x40000000; c.drawCircle(dx + 0.05f, -0.52f, 1.2f, s)
             s.strokeWidth = 0.1f; s.color = Color.WHITE.a(0.7f); c.drawCircle(dx - 0.05f, -0.68f, 1.2f, s)
             fill(Color.BLACK.a(0.3f)); c.drawCircle(dx + 0.12f, -0.45f, 0.98f, p)
-            p.shader = RadialGradient(dx - 0.35f, -0.95f, 1.4f, intArrayOf(0xFFFFF1C2.toInt(), 0xFFE0BC5C.toInt(), 0xFF8A6A22.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+            shade(RadialGradient(dx - 0.35f, -0.95f, 1.4f, intArrayOf(0xFFFFF1C2.toInt(), 0xFFE0BC5C.toInt(), 0xFF8A6A22.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
             c.drawCircle(dx, -0.6f, 0.95f, p); p.shader = null
             s.strokeWidth = 0.1f; s.color = 0x66000000; c.drawCircle(dx, -0.6f, 0.95f, s)
             fill(Color.WHITE.a(0.85f)); c.drawCircle(dx - 0.32f, -0.95f, 0.18f, p)
@@ -2620,7 +2621,7 @@ class Painter(ctx: Context) {
             s.strokeWidth = 0.36f; s.shader = LinearGradient(0f, -cr0, 0f, cr0, intArrayOf(0xFFF4F6F8.toInt(), 0xFFB9BEC4.toInt(), 0xFF6B7178.toInt()), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
             c.drawArc(r, -90f, 180f, false, s); s.shader = null
         }
-        p.shader = LinearGradient(L / 2 + 0.2f, 0f, L / 2 + 1.3f, 0f, intArrayOf(0xFFE9ECEF.toInt(), 0xFF9AA1A8.toInt(), 0xFF5D646C.toInt()), null, Shader.TileMode.CLAMP)
+        shade(LinearGradient(L / 2 + 0.2f, 0f, L / 2 + 1.3f, 0f, intArrayOf(0xFFE9ECEF.toInt(), 0xFF9AA1A8.toInt(), 0xFF5D646C.toInt()), null, Shader.TileMode.CLAMP))
         r.set(L / 2 + 0.2f, -D * 0.27f, L / 2 + 1.3f, D * 0.27f); c.drawRoundRect(r, 0.2f, 0.2f, p); p.shader = null
         fill(0xFF6B7178.toInt()); c.drawCircle(L / 2 + 0.6f, 0f, 0.4f, p); fill(Color.WHITE.a(0.6f)); c.drawCircle(L / 2 + 0.5f, -0.12f, 0.15f, p)
         // its shadow on the floor, spreading and falling away as the spring lifts it
@@ -2629,6 +2630,9 @@ class Painter(ctx: Context) {
         // risen: nearer the eye, so a little larger and up the screen
         c.translate(-0.8f * pop, -1.6f * pop); c.scale(1f + 0.06f * pop, 1f + 0.06f * pop)
         // the pack: flat, its long edges rounded over, in the lime green these packs wear, lit along its upper edge
+        // 12 Dec 2026: drawn at full strength. It had kept the shadow's opacity, so the pack showed half see-through,
+        // a dull olive over the bay's dark rather than the lime these packs wear
+        p.color = Color.BLACK
         p.shader = LinearGradient(0f, -D / 2, 0f, D / 2, intArrayOf(0xFFC6EC7A.toInt(), 0xFF9BD14B.toInt(), 0xFF86BE3A.toInt(), 0xFF4F7A1C.toInt()), floatArrayOf(0f, 0.18f, 0.8f, 1f), Shader.TileMode.CLAMP)
         r.set(-L / 2, -D / 2, L / 2, D / 2); c.drawRoundRect(r, 2.2f, 2.2f, p); p.shader = null
         // 12 Dec 2026, Mechack's mockup: the pack read flat. It is a cell in a shrink wrap now: the wrap's ends
@@ -2636,7 +2640,7 @@ class Painter(ctx: Context) {
         // a warm white that rounds with the pack, its gloss laid over everything (below)
         for (sgn in floatArrayOf(-1f, 1f)) {
             val ex = sgn * L / 2
-            p.shader = LinearGradient(ex, 0f, ex - sgn * 1.8f, 0f, Color.BLACK.a(0.38f), 0, Shader.TileMode.CLAMP)
+            shade(LinearGradient(ex, 0f, ex - sgn * 1.8f, 0f, Color.BLACK.a(0.38f), 0, Shader.TileMode.CLAMP))
             r.set(min(ex, ex - sgn * 1.8f), -D / 2, max(ex, ex - sgn * 1.8f), D / 2); c.drawRect(r, p); p.shader = null
             s.strokeWidth = 0.1f
             for (i in 0 until 7) {
@@ -2646,7 +2650,7 @@ class Painter(ctx: Context) {
             }
         }
         r.set(-L / 2 + 6.5f, -D / 2 + 2f, L / 2 - 5.5f, D / 2 - 2f)
-        p.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFFFBFBF7.toInt(), 0xFFF1F0E9.toInt(), 0xFFDAD8CE.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        shade(LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFFFBFBF7.toInt(), 0xFFF1F0E9.toInt(), 0xFFDAD8CE.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP))
         c.drawRoundRect(r, 0.6f, 0.6f, p); p.shader = null
         s.strokeWidth = 0.18f; s.color = 0x22000000; c.drawRoundRect(r, 0.6f, 0.6f, s)
         // the label's printed rule round its edge, as these labels carry
