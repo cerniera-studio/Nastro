@@ -46,7 +46,9 @@ class PlaybackService : Service() {
         session = MediaSession(this, "Nastro").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = Deck.press(Deck.Key.PLAY)
-                override fun onPause() = Deck.stop()
+                // A car or headset pauses the music itself as a call comes in: the tape is already held, and
+                // stopping it here would leave it silent when the call ends
+                override fun onPause() { if (!Deck.held) Deck.stop() }
                 override fun onStop() = Deck.stop()
                 override fun onSkipToNext() = Deck.press(Deck.Key.FF)
                 override fun onSkipToPrevious() = Deck.press(Deck.Key.REW)
@@ -59,7 +61,7 @@ class PlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACT_PLAY -> if (Deck.mode == Deck.Mode.PLAY) Deck.stop() else Deck.press(Deck.Key.PLAY)
+            ACT_PLAY -> if (Deck.running && !Deck.held) Deck.stop() else Deck.press(Deck.Key.PLAY)
             ACT_NEXT -> Deck.press(Deck.Key.FF)
             ACT_PREV -> Deck.press(Deck.Key.REW)
             Intent.ACTION_MEDIA_BUTTON -> { /* routed through the session */ }
@@ -70,9 +72,11 @@ class PlaybackService : Service() {
 
     private fun update(force: Boolean = false) {
         val t = Deck.tape ?: return
-        val playing = Deck.mode == Deck.Mode.PLAY || Deck.mode == Deck.Mode.AMS
+        // Held by a call the deck is still running: the service stays up, so the tape can carry on by itself
+        val held = Deck.held
+        val playing = Deck.running && !held
         val cur = Deck.current()
-        val key = "${t.albumId}/${cur.track?.id}/${Deck.mode}/${Deck.sideLetter}/${t.art != null}"
+        val key = "${t.albumId}/${cur.track?.id}/${Deck.mode}/$held/${Deck.sideLetter}/${t.art != null}"
         if (key == lastKey && !force) return
         lastKey = key
 
@@ -88,7 +92,7 @@ class PlaybackService : Service() {
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                 PlaybackState.ACTION_STOP or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
             .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                (cur.into * 1000).toLong(), if (Deck.mode == Deck.Mode.PLAY) 1f else 0f, SystemClock.elapsedRealtime())
+                (cur.into * 1000).toLong(), if (Deck.mode == Deck.Mode.PLAY && !held) 1f else 0f, SystemClock.elapsedRealtime())
             .build())
 
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -99,9 +103,9 @@ class PlaybackService : Service() {
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_tape)
             .setContentTitle(cur.track?.title ?: t.album)
-            .setContentText("${t.label}  ·  side ${Deck.sideLetter}")
+            .setContentText("${t.label}  ·  side ${Deck.sideLetter}${if (held) "  ·  held" else ""}")
             .setContentIntent(open)
-            .setOngoing(playing)
+            .setOngoing(playing || held)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .apply { t.art?.let { setLargeIcon(it) } }
             .addAction(act(android.R.drawable.ic_media_rew, "Back", ACT_PREV))
@@ -110,7 +114,7 @@ class PlaybackService : Service() {
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
 
-        if (playing || force) {
+        if (playing || held || force) {
             runCatching { startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
             foreground = true
         } else if (foreground) {

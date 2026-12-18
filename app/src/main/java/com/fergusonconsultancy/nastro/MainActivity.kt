@@ -128,7 +128,7 @@ class MainActivity : Activity() {
                 if (wantEject && !wantPlay && Deck.tape != null && Deck.pending == null) { Deck.eject(); wantEject = false }
                 runCatching {
                     java.io.File(filesDir, "deck.json").writeText("{\"mode\": \"${Deck.mode}\", \"playing\": ${Audio.isPlaying()}, " +
-                        "\"pos\": ${Audio.positionSecs()}, \"clock\": ${android.os.SystemClock.uptimeMillis()}, " +
+                        "\"pos\": ${Audio.positionSecs()}, \"held\": ${Deck.held}, \"clock\": ${android.os.SystemClock.uptimeMillis()}, " +
                         "\"track\": ${Deck.current().index}, \"start\": ${Audio.track?.start ?: -1.0}, \"side\": \"${Deck.sideLetter}\", " +
                         "\"tapes\": ${Library.tapes.count { it !== Library.BLANK }}, \"view\": [${root.width}, ${root.height}]}")
                 }

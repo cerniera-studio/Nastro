@@ -396,3 +396,17 @@ Mechack, from his Fold: the open screen's bezel overlapped its frame here and th
 - **The shell's screws** domed turned steel, sunk in their bosses, the cross cut with a lit edge.
 - **The head** stands on a pressed bracket with ears, screwed down one side and on its azimuth screw the other; polished can, chamfered shoulders, a lapped face where the tape runs. **The pinch arm** is a pressed, tapering plate with rolled edges and a lightening hole. **The guide posts** are flanged, turned collars with polished posts.
 - **The cell:** drawn at full strength (it had kept a shadow's opacity and showed a dull olive); a shrink wrap crimped over its shoulders, the label printed under it in a warm white that rounds with the pack, a laminate gloss over everything (a crisp band on the upper shoulder, a reflected one below, a streak sliding with the tilt), nickel caps with their weld dots, a wound coil at the negative and a dimpled plate at the positive. **The tester:** domed gold contacts in pressed rings, a glazed, ten-cell strip set into the label.
+
+## Continuo, 18 Dec 2026: the tape never stops between tracks, and a call holds it
+
+Mechack's words: "Continuo. unbroken; the bass line that never stops. Tracks run into each other as they do on tape, with no hole where the player changes over, and a phone call holds the tape instead of stopping it: when the call ends, the music carries on."
+
+On for everyone, with no setting and no new permission.
+
+- **Tracks run into each other.** Until now each track's player was made and prepared only once the last had finished. Now, in a track's last 30 seconds, the next one on the side is prepared behind it and handed to the phone's own player (`MediaPlayer.setNextMediaPlayer`, one audio session), which runs straight from one into the other. Nothing is cross-faded or trimmed: silence recorded on the album itself stays. The tape's place is tied to the track that is sounding until the player hands over, so the reels don't stumble at the join either.
+- **The end of a side is still the end of a side.** The blank winds past and auto reverse turns the tape, as it would.
+- **A call holds the tape.** Play stays latched, breathing as it does for a waiting tape; the reels stand still; the bead ring and Fanale's head rest; the head stays in the cassette and the pinch roller lifts off the capstan, as a deck's pause does; the tabletop readout says PAUSE. The notification says held, and keeps the service alive so the tape can carry on with the screen off.
+- **When the call ends** it carries on from the same place by itself. Press stop during the call and it stays stopped. Open the phone during a call and the door stops the tape, as ever; shut it and it plays, or waits for the call to end.
+- **App calls** may take the sound for good rather than lend it, so the call itself is watched too (the phone's audio mode, which needs no permission). A car or headset that sends "pause" as the call comes in no longer turns the hold into a stop.
+- **Anything else that borrows the sound for a moment** (a spoken direction, the assistant) holds it the same way. Another music or video player starting stops the tape, as before, about a second later. Pulling the headphones out still stops it.
+- **Tested** on the emulator every build (tools/windows.sh, check 4): the silence between two tracks is measured, and a call rings, is answered and ends.

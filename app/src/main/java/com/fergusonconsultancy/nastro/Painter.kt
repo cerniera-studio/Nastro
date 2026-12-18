@@ -1392,6 +1392,7 @@ class Painter(ctx: Context) {
         val mode = when {
             Deck.door > 0.5f -> "OPEN"
             Deck.hold && live.pressed != null && live.pressAge < 900 -> "HOLD"
+            Deck.held -> "PAUSE"
             m == Deck.Mode.PLAY -> "PLAY"; m == Deck.Mode.FF -> "FF"; m == Deck.Mode.REW -> "REW"; m == Deck.Mode.AMS -> "AMS"
             else -> "STOP"
         }
@@ -1418,6 +1419,7 @@ class Painter(ctx: Context) {
         return when {
             Deck.door > 0.5f -> "OPEN"
             Deck.hold && live.pressed != null && live.pressAge < 900 -> "HOLD"
+            Deck.held -> "PAUSE"
             m == Deck.Mode.PLAY -> "PLAY"; m == Deck.Mode.FF -> "FF"; m == Deck.Mode.REW -> "REW"; m == Deck.Mode.AMS -> "AMS"
             else -> "STOP"
         }
@@ -1484,6 +1486,7 @@ class Painter(ctx: Context) {
                     path.addRect(x - h, y + h * 0.45f, x + h, y + h, Path.Direction.CW) }
                 "HOLD" -> { path.addRect(x - h * 0.75f, y - h * 0.05f, x + h * 0.75f, y + h, Path.Direction.CW)
                     s.color = col; s.strokeWidth = h * 0.22f; r.set(x - h * 0.48f, y - h * 0.95f, x + h * 0.48f, y + h * 0.2f); c.drawArc(r, 180f, 180f, false, s) }
+                "PAUSE" -> { path.addRect(x - h * 0.75f, y - h, x - h * 0.2f, y + h, Path.Direction.CW); path.addRect(x + h * 0.2f, y - h, x + h * 0.75f, y + h, Path.Direction.CW) }
                 else -> path.addRect(x - h * 0.8f, y - h * 0.8f, x + h * 0.8f, y + h * 0.8f, Path.Direction.CW)
             }
             c.drawPath(path, p)
@@ -1653,7 +1656,7 @@ class Painter(ctx: Context) {
     private fun beads(c: Canvas, cx: Float, cy: Float, R: Float) {
         val n = 18
         val m = Deck.mode
-        val running = m == Deck.Mode.PLAY || m == Deck.Mode.AMS || m == Deck.Mode.FF || m == Deck.Mode.REW
+        val running = !Deck.held && (m == Deck.Mode.PLAY || m == Deck.Mode.AMS || m == Deck.Mode.FF || m == Deck.Mode.REW)
         val turns = (Deck.angR / (2 * PI)).toFloat()
         val head = ((turns % 1f) + 1f) % 1f * n
         val br = R * 0.055f
@@ -1943,7 +1946,7 @@ class Painter(ctx: Context) {
         val marks = if (tape != null) Deck.trackMarks() else emptyList()
         val end = if (tape != null) Deck.musicEnd().toFloat() else 1f
         val m = Deck.mode
-        val moving = m == Deck.Mode.PLAY || m == Deck.Mode.AMS || m == Deck.Mode.FF || m == Deck.Mode.REW || Deck.dragging
+        val moving = !Deck.held && (m == Deck.Mode.PLAY || m == Deck.Mode.AMS || m == Deck.Mode.FF || m == Deck.Mode.REW) || Deck.dragging
         val headI = (frac * (n - 1)).let { kotlin.math.round(it).toInt() }.coerceIn(0, n - 1)
         val glow = 0.55f + 0.45f * live.dark
         for (i in 0 until n) {

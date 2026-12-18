@@ -176,7 +176,7 @@ PY
   set -- $(deck); ringing=$1; at=$2
   adb emu gsm accept 5551234; sleep 5
   timeout 30 adb shell am start --windowingMode 1 -n $PKG/.MainActivity >/dev/null; sleep 3
-  set -- $(deck); during=$1; at2=$2; raw; echo; shot call-held
+  set -- $(deck); during=$1; at2=$2; raw | tee held.json; echo; shot call-held
   adb shell dumpsys audio | grep -iE "mode|focus" | head -12
   adb emu gsm cancel 5551234; sleep 5
   set -- $(deck); after=$1; at3=$2; raw; echo; shot call-ended
