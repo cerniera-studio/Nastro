@@ -6,6 +6,7 @@
 # 1. A tape playing full screen keeps playing, and moving on, through a turn.
 # 2. In a pop-up window, through shrinking the window to half width.
 # 3. ...and while another app is in front.
+# 4. Continuo: no hole between two tracks, and a phone call holds the tape, which carries on after it.
 # Playback is seen through files/deck.json, which debug builds write every half second.
 #
 # Pop-up windows need freeform support, which the emulator only reads at boot: this reboots it
@@ -129,7 +130,66 @@ else
 fi
 timeout 20 adb shell am force-stop $PKG
 
-# ---- 4. Pictures for the studio's site, of a sample tape (Summer Sessions, by Sample Artist): the
+# ---- 4. Continuo (18 Dec 2026): one track runs into the next with no hole, and a phone call holds the tape
+# The hole is measured from the deck's own samples: (phone's clock - place on the side) is constant while
+# music runs, so how much it grows across the join is the silence the changeover left.
+adb shell wm density 320; adb shell wm size 823x1920; sleep 3
+adb shell run-as $PKG rm -f files/deck.json shared_prefs/deck.xml   # from the top of side A
+timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+raw() { timeout 15 adb shell run-as $PKG cat files/deck.json 2>/dev/null; }
+if ! wait_playing; then warn "Continuo: playback never started; not checked"
+else
+  : > join.txt
+  for i in $(seq 1 130); do
+    raw >> join.txt; echo >> join.txt; sleep 0.4
+    [ "$(tail -2 join.txt | python3 -c "
+import sys, json
+n = 0
+for l in sys.stdin:
+    try:
+        d = json.loads(l); n = int(d['track'] == 1 and d['pos'] > 7)
+    except Exception: pass
+print(n)")" = 1 ] && break
+  done
+  res=$(python3 - <<'PY'
+import json, statistics as st
+a, b = [], []
+for l in open('join.txt'):
+    try: d = json.loads(l)
+    except Exception: continue
+    if not d['playing'] or d['side'] != 'A': continue
+    off = d['clock'] / 1000 - (d['start'] + d['pos'])
+    if d['start'] == 0 and d['pos'] > 25: a.append(off)
+    if d['start'] > 0 and 1 < d['pos'] < 20: b.append(off)
+if len(a) < 4 or len(b) < 4: print('none', len(a), len(b))
+else: print(round((st.median(b) - st.median(a)) * 1000), len(a), len(b))
+PY
+)
+  set -- $res
+  if [ "$1" = none ]; then warn "Continuo: too few samples round the join ($2 before, $3 after); not counted"
+  elif [ "$1" -le 60 ]; then note "Continuo: one track ran into the next, $1 ms between them ($2 and $3 samples)"
+  else fail "Continuo: a hole of $1 ms between two tracks"; fi
+
+  # A call: it rings, is answered, and ends. The tape waits where it is, then carries on by itself.
+  set -- $(deck); before=$2
+  adb emu gsm call 5551234; sleep 5
+  set -- $(deck); ringing=$1; at=$2
+  adb emu gsm accept 5551234; sleep 5
+  timeout 30 adb shell am start --windowingMode 1 -n $PKG/.MainActivity >/dev/null; sleep 3
+  set -- $(deck); during=$1; at2=$2; raw; echo; shot call-held
+  adb shell dumpsys audio | grep -iE "mode|focus" | head -12
+  adb emu gsm cancel 5551234; sleep 5
+  set -- $(deck); after=$1; at3=$2; raw; echo; shot call-ended
+  echo "call: before $before | ringing $ringing $at | answered $during $at2 | ended $after $at3" | tee -a $out
+  if ! alive || [ -z "$after" ]; then warn "Continuo: the emulator stopped responding in the call; not counted"
+  elif [ "$ringing" != false ] || [ "$during" != false ]; then fail "Continuo: the tape played on through a call"
+  elif [ "$after" = true ] && python3 -c "import sys; sys.exit(0 if abs($at2 - $at) < 0.5 and 0 < $at3 - $at2 < 12 else 1)"; then
+    note "Continuo: a call held the tape at $at2 s and it carried on when the call ended ($at3 s)"
+  else fail "Continuo: the tape didn't carry on after the call (playing $after, $at2 s -> $at3 s)"; fi
+fi
+timeout 20 adb shell am force-stop $PKG
+
+# ---- 5. Pictures for the studio's site, of a sample tape (Summer Sessions, by Sample Artist): the
 # player open on the main screen, full screen, and the cover playing, upright and turned. Nothing here
 # fails the run.
 adb shell wm density 280; adb shell wm size 1503x1568; sleep 3

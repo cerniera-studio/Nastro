@@ -1,5 +1,6 @@
-"""Three 45-second test tracks for the emulator (19 Nov 2026), tagged as one album ("Summer Sessions"
-by "Sample Artist", 4 Dec 2026: the tape on the studio site's pictures) like a real library, so Nastro makes a tape of them. Quiet sine tones, written as
+"""Four 45-second test tracks for the emulator (19 Nov 2026), tagged as one album ("Summer Sessions"
+by "Sample Artist", 4 Dec 2026: the tape on the studio site's pictures) like a real library, so Nastro makes a tape of them. Four, so each side holds two and
+a tape has a join to test (Continuo, 18 Dec 2026). Quiet sine tones, written as
 MP3 with ffmpeg where it is installed (it is on GitHub's Ubuntu runners), WAV otherwise.
 Usage: make_tracks.py <out dir>"""
 import math, os, shutil, struct, subprocess, sys, wave
@@ -7,8 +8,8 @@ import math, os, shutil, struct, subprocess, sys, wave
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 rate = 22050
-TITLES = ("Open Road", "Long Light", "Late Swim")
-for n, freq in enumerate((220.0, 277.18, 329.63), 1):
+TITLES = ("Open Road", "Long Light", "Late Swim", "Last Boat")
+for n, freq in enumerate((220.0, 277.18, 329.63, 440.0), 1):
     wav = os.path.join(out, f"{n:02d}.wav")
     with wave.open(wav, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
