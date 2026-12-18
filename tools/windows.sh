@@ -148,11 +148,10 @@ except Exception: print('unread', end='')"
   echo " $(timeout 15 adb shell dumpsys audio | grep -m1 -oE 'MODE_(NORMAL|RINGTONE|IN_CALL|IN_COMMUNICATION)')"
 }
 raw() { timeout 15 adb shell run-as $PKG cat files/deck.json 2>/dev/null; }
-if ! wait_playing; then warn "Continuo: playback never started; not checked"
-else
-  : > join.txt
+join() {  # <what> <side> <index of the second track on the side> <first tone> <second tone>: record through the join
+  : > join.txt; rm -f /tmp/join.wav
   timeout -k 5 120 $REC/scrcpy --no-video --no-window --no-control --no-playback --audio-codec=raw --record=/tmp/join.wav > scrcpy.txt 2>&1 &
-  rec=$!
+  local rec=$!
   sleep 3; for i in $(seq 1 15); do adb shell input keyevent KEYCODE_VOLUME_UP; done   # the recorder's own route, turned up
   for i in $(seq 1 130); do
     raw >> join.txt; echo >> join.txt; sleep 0.4
@@ -161,15 +160,35 @@ import sys, json
 n = 0
 for l in sys.stdin:
     try:
-        d = json.loads(l); n = int(d['track'] == 1 and d['pos'] > 7)
+        d = json.loads(l); n = int(d['side'] == '$2' and d['track'] == $3 and d['pos'] > 6)
     except Exception: pass
 print(n)")" = 1 ] && break
   done
   kill -TERM $rec; wait $rec; tail -5 scrcpy.txt; ls -l /tmp/join.wav
-  set -- $(python3 tools/hole.py /tmp/join.wav 2>&1 | tail -1)
-  if [ "$1" = none ] || ! [ "$1" -ge 0 ] 2>/dev/null; then warn "Continuo: the sound at the join could not be measured ($*); not counted. $(tail -1 scrcpy.txt)"
-  elif [ "$1" -le 30 ]; then note "Continuo: one track ran into the next, $1 ms of silence between them (longest elsewhere in the recording $2 ms)"
-  else fail "Continuo: $1 ms of silence between two tracks (longest elsewhere in the recording $2 ms)"; fi
+  set -- "$1" $(python3 tools/hole.py /tmp/join.wav $4 $5 2>&1 | tail -1)
+  if [ "$2" = none ] || ! [ "$2" -ge 0 ] 2>/dev/null; then warn "Continuo, $1: the sound at the join could not be measured ($*); not counted. $(tail -1 scrcpy.txt) $(state)"
+  elif [ "$2" -le 30 ]; then note "Continuo, $1: one track ran into the next, $2 ms of silence between them (longest elsewhere in the recording $3 ms)"
+  else fail "Continuo, $1: $2 ms of silence between two tracks (longest elsewhere in the recording $3 ms)"; fi
+}
+if ! wait_playing; then warn "Continuo: playback never started; not checked"
+else
+  join "MP3 into MP3" A 1 220 277.18
+  # side B, wound to 25 s into its first track (the sides are 30 minutes): MP3 at 44.1 kHz into AAC at 48
+  adb shell am force-stop $PKG; sleep 1
+  timeout 15 adb shell run-as $PKG cat shared_prefs/deck.xml > /tmp/deck.xml
+  python3 - <<'PY'
+import re
+s = open('/tmp/deck.xml').read()
+i = re.search(r'name="x_(-?\d+)"', s).group(1)
+s = re.sub(r'\s*<[a-z]+ name="[xbd]_%s"[^>]*/>' % i, '', s)
+s = s.replace('</map>', '<float name="x_%s" value="%f" /><boolean name="b_%s" value="true" /><int name="d_%s" value="-1" /></map>' % (i, 1 - 25 / 1800, i, i))
+open('/tmp/deck.xml', 'w').write(s)
+PY
+  adb push /tmp/deck.xml /data/local/tmp/deck.xml >/dev/null; adb shell chmod 644 /data/local/tmp/deck.xml
+  adb shell run-as $PKG cp /data/local/tmp/deck.xml shared_prefs/deck.xml
+  timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+  wait_playing; state
+  join "MP3 at 44.1 kHz into AAC at 48" B 1 329.63 440
   sleep 1; rec_end=$(state)
 
   # A call: it rings, is answered, and ends. The tape waits where it is, then carries on by itself.

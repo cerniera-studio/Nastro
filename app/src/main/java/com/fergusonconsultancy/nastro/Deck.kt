@@ -5,7 +5,6 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.media.audiofx.BassBoost
 import android.os.Handler
 import android.os.Looper
@@ -576,15 +575,14 @@ object Deck {
         if (want) {
             val cur = current()
             val tr = cur.track ?: return
-            if (Audio.track?.id != tr.id || !Audio.isActive()) Audio.play(app, tr, cur.into)
-            // Continuo: the next track on the side is threaded before this one ends, so it runs straight on
-            else if (tr.durSecs - cur.into < LINE_UP_SECS) after(tr)?.let { Audio.lineUp(app, it) }
+            if (Audio.track?.id != tr.id || !Audio.isActive()) Audio.play(app, tr, cur.into, after(tr))
+            // Continuo: the next track on the side follows this one on the same unbroken stream
+            else Audio.follow(app, after(tr))
         } else if (Audio.isActive()) {
             Audio.pause()
         }
     }
 
-    private const val LINE_UP_SECS = 30.0
     private const val JOIN = 0.06
 
     /** The track after [tr] on this side. By song and place: the shelf may have been rebuilt, and a mixtape can repeat a song. */
@@ -600,7 +598,7 @@ object Deck {
     /** A track finished with nothing lined up: the next one on the side, or the blank and the turn. */
     internal fun trackEnded(tr: Track) {
         val next = after(tr)
-        if (next != null) { x = xFromSidePos(next.start); if (mode == Mode.PLAY && !held) Audio.play(app, next, 0.0) else Audio.release() }
+        if (next != null) { x = xFromSidePos(next.start); if (mode == Mode.PLAY && !held) Audio.play(app, next, 0.0, after(next)) else Audio.release() }
         else if (mode != Mode.PLAY) { x = xFromSidePos(tr.start + tr.durSecs); Audio.release() }
         else { x = xFromSidePos(tr.start + tr.durSecs); Audio.release(); mode = Mode.FF; blank = true }
         wake(); notifyChanged()
@@ -611,135 +609,58 @@ object Deck {
     }
 }
 
-/**
- * The tape's sound. One MediaPlayer plays; near the end of its track a second is prepared with the next
- * and handed to it (Continuo, 18 Dec 2026), so the phone's own player runs from one into the other with no
- * hole between them, trimming the padding the files' encoders left at the join.
- */
-object Audio {
-    private var mp: MediaPlayer? = null
+/** The tape's sound: one unbroken [TapePath] while it plays, with Mega Bass and the phone's say over who may sound. */
+object Audio : TapePath.Says {
+    private var path: TapePath? = null
     private var bass: BassBoost? = null
+    private var session = 0
     var track: Track? = null; private set
-    private var prepared = false
     private var wantPlaying = false
-    private var seeking = false
-    private var offset = 0.0
     private var focus: AudioFocusRequest? = null
-    // the next track, threaded behind this one
-    private var next: MediaPlayer? = null
-    private var nextTrack: Track? = null
-    private var nextReady = false
-    private var unplayable = -1L
 
-    fun isActive() = mp != null && wantPlaying
-    fun isPlaying() = prepared && !seeking && runCatching { mp?.isPlaying == true }.getOrDefault(false)
-    fun positionSecs(): Double = if (prepared && !seeking) runCatching { (mp?.currentPosition ?: 0) / 1000.0 }.getOrDefault(offset) else offset
-    val sessionId get() = mp?.audioSessionId ?: 0
+    fun isActive() = path != null && wantPlaying
+    fun isPlaying() = path?.sounding == true
+    fun positionSecs(): Double = path?.position() ?: 0.0
 
-    fun play(ctx: Context, tr: Track, offsetSecs: Double) {
+    /** Play [tr] from [offsetSecs], with [after] to follow it straight on. */
+    fun play(ctx: Context, tr: Track, offsetSecs: Double, after: Track?) {
         if (!Deck.maySound { requestFocus(ctx) }) return
-        if (track?.id == tr.id && mp != null) {
-            track = tr
-            wantPlaying = true; offset = offsetSecs
-            if (prepared) {
-                val p = mp!!
-                // The tape may have been wound since this track paused: play from where it is now
-                if (abs(p.currentPosition / 1000.0 - offsetSecs) > 0.8) { seeking = true; p.seekTo((offsetSecs * 1000).toLong(), MediaPlayer.SEEK_CLOSEST) }
-                if (!p.isPlaying) p.start()
-            }
-            return
+        val p = path
+        // The tape may have been wound since this track paused: play from where it is now
+        if (p != null && track?.id == tr.id && abs(p.position() - offsetSecs) <= 0.8 && p.queue(after)) {
+            track = tr; wantPlaying = true; p.play(); return
         }
         release()
-        track = tr; wantPlaying = true; offset = offsetSecs
-        val p = player(ctx)
-        mp = p
-        p.setOnPreparedListener {
-            if (mp !== it) return@setOnPreparedListener
-            prepared = true
-            bass(Deck.megaBass)
-            val ms = (offset * 1000).toInt()
-            if (ms > 300) { seeking = true; it.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST) }
-            if (wantPlaying) it.start()
-        }
-        runCatching {
-            p.setDataSource(ctx, tr.uri)
-            p.prepareAsync()
-        }.onFailure { Deck.trackEnded(tr) }
+        if (session == 0) session = ctx.getSystemService(AudioManager::class.java).generateAudioSessionId()
+        if (Deck.megaBass) bass(true)
+        track = tr; wantPlaying = true
+        path = TapePath(ctx, tr, offsetSecs, session, after, this).also { it.play() }
     }
 
-    private fun player(ctx: Context) = MediaPlayer().also { p ->
-        p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        p.setWakeMode(ctx, android.os.PowerManager.PARTIAL_WAKE_LOCK)
-        p.setOnSeekCompleteListener { if (mp === it) seeking = false }
-        p.setOnCompletionListener { if (mp === it) ended() }
-        p.setOnErrorListener { it, _, _ ->
-            if (mp === it) ended()
-            else if (next === it) { unplayable = nextTrack?.id ?: -1L; dropNext() }
-            true
-        }
+    /** What follows the track playing. If the shelf changed and something else is already on its way, start again from here. */
+    fun follow(ctx: Context, after: Track?) {
+        val p = path ?: return; val tr = track ?: return
+        if (!p.queue(after)) { val at = p.position(); release(); play(ctx, tr, at, after) }
     }
 
-    /** Thread [tr] behind the track playing: prepared now, started by the player itself as this one ends. */
-    fun lineUp(ctx: Context, tr: Track) {
-        val p = mp ?: return
-        if (!prepared || tr.id == unplayable || (next != null && nextTrack?.id == tr.id)) return
-        dropNext()
-        val n = player(ctx)
-        next = n; nextTrack = tr
-        n.setOnPreparedListener {
-            if (next !== it || mp !== p) return@setOnPreparedListener
-            runCatching { p.setNextMediaPlayer(it) }.onSuccess { nextReady = true }.onFailure { dropNext() }
-        }
-        runCatching {
-            // one session for both, so the sound's path (and Mega Bass on it) is never rebuilt
-            n.audioSessionId = p.audioSessionId
-            n.setDataSource(ctx, tr.uri)
-            n.prepareAsync()
-        }.onFailure { unplayable = tr.id; dropNext() }
-    }
+    override fun ranOn(track: Track) { this.track = track; Deck.ranOn(track) }
+    override fun finished() { track?.let { Deck.trackEnded(it) } }
+    override fun lost() { release(); Deck.wake() }
 
-    private fun dropNext() {
-        val n = next ?: return
-        if (nextReady) runCatching { mp?.setNextMediaPlayer(null) }
-        next = null; nextTrack = null; nextReady = false
-        runCatching { n.release() }
-    }
+    internal fun relinkTrack(tr: Track) { track = tr }
 
-    private fun ended() {
-        val done = track ?: return
-        val n = next; val t = nextTrack
-        if (n == null || t == null || !nextReady) { Deck.trackEnded(done); return }
-        val old = mp
-        mp = n; track = t; prepared = true; seeking = false; offset = 0.0
-        next = null; nextTrack = null; nextReady = false
-        runCatching { old?.release() }
-        // it is already playing; only a stop or a call that landed on the join itself differs
-        runCatching { if (wantPlaying) { if (!n.isPlaying) n.start() } else if (n.isPlaying) n.pause() }
-        Deck.ranOn(t)
-    }
+    fun pause() { wantPlaying = false; path?.pause() }
 
-    internal fun relinkTrack(tr: Track) { track = tr; dropNext() }
+    fun release() { wantPlaying = false; track = null; path?.release(); path = null }
 
-    fun pause() {
-        wantPlaying = false
-        runCatching { if (prepared && mp?.isPlaying == true) mp?.pause() }
-        runCatching { if (nextReady && next?.isPlaying == true) next?.pause() }
-    }
-
-    fun release() {
-        dropNext()
-        wantPlaying = false; prepared = false; seeking = false; track = null; unplayable = -1L
-        runCatching { bass?.release() }; bass = null
-        runCatching { mp?.release() }; mp = null
-    }
-
-    /** Mega Bass: the platform's bass boost on this player's session. */
+    /** Mega Bass: the platform's bass boost on the tape's session, kept across tapes while it is on. */
     fun bass(on: Boolean) {
-        val p = mp ?: return
+        if (session == 0) return
         runCatching {
-            if (bass == null) bass = BassBoost(0, p.audioSessionId)
+            if (bass == null) { if (!on) return; bass = BassBoost(0, session) }
             bass?.setStrength(if (on) 1000 else 0)
             bass?.enabled = on
+            if (!on) { bass?.release(); bass = null }
         }
     }
 

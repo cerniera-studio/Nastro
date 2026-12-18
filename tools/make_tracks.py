@@ -15,8 +15,10 @@ for n, freq in enumerate((220.0, 277.18, 329.63, 440.0), 1):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
         w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(2 * math.pi * freq * i / rate))) for i in range(rate * 45)))
     if shutil.which("ffmpeg"):
-        mp3 = os.path.join(out, f"{n:02d} {TITLES[n - 1]}.mp3")
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", wav, "-codec:a", "libmp3lame", "-b:a", "128k",
+        # the last is AAC at 48 kHz, the rest MP3 at 44.1: a side that mixes them must run on just the same
+        aac = n == 4
+        mp3 = os.path.join(out, f"{n:02d} {TITLES[n - 1]}.{'m4a' if aac else 'mp3'}")
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", wav, *(("-codec:a", "aac", "-ar", "48000") if aac else ("-codec:a", "libmp3lame")), "-b:a", "128k",
                         "-metadata", f"title={TITLES[n - 1]}", "-metadata", "artist=Sample Artist", "-metadata", "album_artist=Sample Artist",
                         "-metadata", "album=Summer Sessions", "-metadata", f"track={n}", "-metadata", "genre=Sample", mp3], check=True)
         os.remove(wav)
