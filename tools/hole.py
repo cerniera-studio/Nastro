@@ -11,6 +11,9 @@ raw = array.array("h"); data = w.readframes(w.getnframes()); raw.frombytes(data[
 x = raw[0::ch]
 if len(x) < rate * 5: print("none too-short"); sys.exit()
 
+top = max(map(abs, x))
+if top < 20: print("none silent", f"peak={top}"); sys.exit()
+
 def tone(i, n, f):
     """Strength of frequency f in n samples from i."""
     re = im = 0.0; k = 2 * math.pi * f / rate
@@ -22,7 +25,7 @@ step, win = rate // 10, rate // 10
 which = []
 for i in range(0, len(x) - win, step):
     a, b = tone(i, win, 220.0), tone(i, win, 277.18)
-    which.append(1 if a > 300 and a > 3 * b else 2 if b > 300 and b > 3 * a else 0)
+    which.append(1 if a > top * 0.2 and a > 3 * b else 2 if b > top * 0.2 and b > 3 * a else 0)
 if 1 not in which or 2 not in which[which.index(1):]: print("none", "no-join", f"{len(x) / rate:.1f}s", f"peak={max(map(abs, x))}", "tones=" + "".join(map(str, which))[::5]); sys.exit()
 second = next(i for i in range(len(which) - 4) if which[i:i + 5].count(2) >= 4 and 1 in which[:i])
 first = max(i for i in range(second) if which[i] == 1)
@@ -32,7 +35,7 @@ hop, n = rate // 1000, rate // 200
 sq = [0]
 for s in x: sq.append(sq[-1] + s * s)
 rms = [math.sqrt((sq[i + n] - sq[i]) / n) for i in range(0, len(x) - n, hop)]
-level = sorted(r for r in rms if r > 100)[len([r for r in rms if r > 100]) // 2]
+loud = sorted(r for r in rms if r > top * 0.1); level = loud[len(loud) // 2]
 quiet = [r < level * 0.15 for r in rms]
 ms = lambda frames: frames * step * 1000 // rate
 lo, hi = ms(first) - 200, ms(second) + 400

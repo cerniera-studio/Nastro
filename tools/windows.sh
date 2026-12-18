@@ -145,7 +145,7 @@ state() {  # the deck, and the phone's own idea of whether a call is on
 import sys, json
 try: d = json.load(sys.stdin); print(d['mode'], 'playing' if d['playing'] else 'silent', 'held' if d.get('held') else 'not held', 'side', d['side'], 'track', d['track'], round(d['pos'], 1), end='')
 except Exception: print('unread', end='')"
-  echo " $(timeout 15 adb shell dumpsys audio | grep -m1 -oE 'MODE_[A-Z_]+')"
+  echo " $(timeout 15 adb shell dumpsys audio | grep -m1 -oE 'MODE_(NORMAL|RINGTONE|IN_CALL|IN_COMMUNICATION)')"
 }
 raw() { timeout 15 adb shell run-as $PKG cat files/deck.json 2>/dev/null; }
 if ! wait_playing; then warn "Continuo: playback never started; not checked"
@@ -153,6 +153,7 @@ else
   : > join.txt
   timeout -k 5 120 $REC/scrcpy --no-video --no-window --no-control --no-playback --audio-codec=raw --record=/tmp/join.wav > scrcpy.txt 2>&1 &
   rec=$!
+  sleep 3; for i in $(seq 1 15); do adb shell input keyevent KEYCODE_VOLUME_UP; done   # the recorder's own route, turned up
   for i in $(seq 1 130); do
     raw >> join.txt; echo >> join.txt; sleep 0.4
     [ "$(tail -2 join.txt | python3 -c "
@@ -176,20 +177,23 @@ print(n)")" = 1 ] && break
   adb shell am force-stop $PKG; sleep 1
   timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
   wait_playing; sleep 2; s0=$(state)
-  adb emu gsm call 5551234; sleep 5
-  set -- $(deck); ringing=$1; at=$2; s1=$(state)
-  adb emu gsm accept 5551234; sleep 5
-  timeout 30 adb shell am start --windowingMode 1 -n $PKG/.MainActivity >/dev/null; sleep 3
-  set -- $(deck); during=$1; at2=$2; s2=$(state); shot call-held
-  adb emu gsm cancel 5551234
-  for i in $(seq 1 15); do sleep 1; set -- $(deck); [ "$1" = true ] && break; done
-  after=$1; at3=$2; s3=$(state); shot call-ended
-  said="recorder off: $rec_end; before: $s0; ringing: $s1; answered: $s2; ended, $i s on: $s3"
-  if ! alive || [ -z "$after" ]; then warn "Continuo: the emulator stopped responding in the call; not counted ($said)"
-  elif [ "$ringing" != false ] || [ "$during" != false ]; then fail "Continuo: the tape played on through a call ($said)"
-  elif [ "$after" = true ] && python3 -c "import sys; sys.exit(0 if abs($at2 - $at) < 0.5 and -0.2 < $at3 - $at2 < 12 else 1)"; then
-    note "Continuo: a call held the tape at $at2 s and it carried on when the call ended ($said)"
-  else fail "Continuo: the tape didn't carry on after the call ($said)"; fi
+  for n in 1 2 3; do
+    adb emu gsm call 5551234; sleep 5
+    set -- $(deck); ringing=$1; at=$2; s1=$(state)
+    adb emu gsm accept 5551234; sleep 5
+    timeout 30 adb shell am start --windowingMode 1 -n $PKG/.MainActivity >/dev/null; sleep 3
+    set -- $(deck); during=$1; at2=$2; s2=$(state); [ $n = 1 ] && shot call-held
+    adb emu gsm cancel 5551234
+    for i in $(seq 1 15); do sleep 1; set -- $(deck); [ "$1" = true ] && break; done
+    after=$1; at3=$2; s3=$(state); [ $n = 1 ] && shot call-ended
+    said="call $n; recorder off: $rec_end; before: $s0; ringing: $s1; answered: $s2; ended, $i s on: $s3"
+    if ! alive || [ -z "$after" ]; then warn "Continuo: the emulator stopped responding in the call; not counted ($said)"
+    elif [ "$ringing" != false ] || [ "$during" != false ]; then fail "Continuo: the tape played on through a call ($said)"
+    elif [ "$after" = true ] && python3 -c "import sys; sys.exit(0 if abs($at2 - $at) < 0.5 and -0.2 < $at3 - $at2 < 12 else 1)"; then
+      note "Continuo: a call held the tape at $at2 s and it carried on when the call ended ($said)"
+    else fail "Continuo: the tape didn't carry on after the call ($said)"; fi
+    sleep 3; s0=$(state)
+  done
 fi
 timeout 20 adb shell am force-stop $PKG
 
