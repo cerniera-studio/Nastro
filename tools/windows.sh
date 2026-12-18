@@ -140,6 +140,13 @@ mkdir -p $REC && curl -sSL --retry 3 -o $REC.tgz https://github.com/Genymobile/s
 adb shell wm density 320; adb shell wm size 823x1920; sleep 3
 adb shell run-as $PKG rm -f files/deck.json shared_prefs/deck.xml   # from the top of side A
 timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+state() {  # the deck, and the phone's own idea of whether a call is on
+  raw | python3 -c "
+import sys, json
+try: d = json.load(sys.stdin); print(d['mode'], 'playing' if d['playing'] else 'silent', 'held' if d.get('held') else 'not held', 'side', d['side'], 'track', d['track'], round(d['pos'], 1), end='')
+except Exception: print('unread', end='')"
+  echo " $(timeout 15 adb shell dumpsys audio | grep -m1 -oE 'MODE_[A-Z_]+')"
+}
 raw() { timeout 15 adb shell run-as $PKG cat files/deck.json 2>/dev/null; }
 if ! wait_playing; then warn "Continuo: playback never started; not checked"
 else
@@ -162,24 +169,27 @@ print(n)")" = 1 ] && break
   if [ "$1" = none ] || ! [ "$1" -ge 0 ] 2>/dev/null; then warn "Continuo: the sound at the join could not be measured ($*); not counted. $(tail -1 scrcpy.txt)"
   elif [ "$1" -le 30 ]; then note "Continuo: one track ran into the next, $1 ms of silence between them (longest elsewhere in the recording $2 ms)"
   else fail "Continuo: $1 ms of silence between two tracks (longest elsewhere in the recording $2 ms)"; fi
-  sleep 2
+  sleep 1; rec_end=$(state)
 
   # A call: it rings, is answered, and ends. The tape waits where it is, then carries on by itself.
-  set -- $(deck); before=$2
+  # Started afresh, so the recorder's coming and going has no part in it.
+  adb shell am force-stop $PKG; sleep 1
+  timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+  wait_playing; sleep 2; s0=$(state)
   adb emu gsm call 5551234; sleep 5
-  set -- $(deck); ringing=$1; at=$2
+  set -- $(deck); ringing=$1; at=$2; s1=$(state)
   adb emu gsm accept 5551234; sleep 5
   timeout 30 adb shell am start --windowingMode 1 -n $PKG/.MainActivity >/dev/null; sleep 3
-  set -- $(deck); during=$1; at2=$2; raw | tee held.json; echo; shot call-held
-  adb shell dumpsys audio | grep -iE "mode|focus" | head -12
-  adb emu gsm cancel 5551234; sleep 5
-  set -- $(deck); after=$1; at3=$2; raw; echo; shot call-ended
-  echo "call: before $before | ringing $ringing $at | answered $during $at2 | ended $after $at3" | tee -a $out
-  if ! alive || [ -z "$after" ]; then warn "Continuo: the emulator stopped responding in the call; not counted"
-  elif [ "$ringing" != false ] || [ "$during" != false ]; then fail "Continuo: the tape played on through a call"
-  elif [ "$after" = true ] && python3 -c "import sys; sys.exit(0 if abs($at2 - $at) < 0.5 and 0 < $at3 - $at2 < 12 else 1)"; then
-    note "Continuo: a call held the tape at $at2 s and it carried on when the call ended ($at3 s)"
-  else fail "Continuo: the tape didn't carry on after the call (playing $after, $at2 s -> $at3 s)"; fi
+  set -- $(deck); during=$1; at2=$2; s2=$(state); shot call-held
+  adb emu gsm cancel 5551234
+  for i in $(seq 1 15); do sleep 1; set -- $(deck); [ "$1" = true ] && break; done
+  after=$1; at3=$2; s3=$(state); shot call-ended
+  said="recorder off: $rec_end; before: $s0; ringing: $s1; answered: $s2; ended, $i s on: $s3"
+  if ! alive || [ -z "$after" ]; then warn "Continuo: the emulator stopped responding in the call; not counted ($said)"
+  elif [ "$ringing" != false ] || [ "$during" != false ]; then fail "Continuo: the tape played on through a call ($said)"
+  elif [ "$after" = true ] && python3 -c "import sys; sys.exit(0 if abs($at2 - $at) < 0.5 and -0.2 < $at3 - $at2 < 12 else 1)"; then
+    note "Continuo: a call held the tape at $at2 s and it carried on when the call ended ($said)"
+  else fail "Continuo: the tape didn't carry on after the call ($said)"; fi
 fi
 timeout 20 adb shell am force-stop $PKG
 

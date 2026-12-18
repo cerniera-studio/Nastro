@@ -23,7 +23,7 @@ which = []
 for i in range(0, len(x) - win, step):
     a, b = tone(i, win, 220.0), tone(i, win, 277.18)
     which.append(1 if a > 300 and a > 3 * b else 2 if b > 300 and b > 3 * a else 0)
-if 1 not in which or 2 not in which[which.index(1):]: print("none no-join"); sys.exit()
+if 1 not in which or 2 not in which[which.index(1):]: print("none", "no-join", f"{len(x) / rate:.1f}s", f"peak={max(map(abs, x))}", "tones=" + "".join(map(str, which))[::5]); sys.exit()
 second = next(i for i in range(len(which) - 4) if which[i:i + 5].count(2) >= 4 and 1 in which[:i])
 first = max(i for i in range(second) if which[i] == 1)
 
