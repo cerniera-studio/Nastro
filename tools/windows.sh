@@ -131,8 +131,12 @@ fi
 timeout 20 adb shell am force-stop $PKG
 
 # ---- 4. Continuo (18 Dec 2026): one track runs into the next with no hole, and a phone call holds the tape
-# The hole is measured from the deck's own samples: (phone's clock - place on the side) is constant while
-# music runs, so how much it grows across the join is the silence the changeover left.
+# What the phone actually plays is recorded (scrcpy, on the runner only) and the silence at the join measured
+# in it (tools/hole.py). A clock set against the deck's own place can't tell
+# a hole in the sound from the position settling after the change.
+REC=/tmp/scrcpy
+mkdir -p $REC && curl -sSL --retry 3 -o $REC.tgz https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-linux-x86_64-v3.3.4.tar.gz \
+  && echo "0305d98c06178c67e12427bbf340c436d0d58c9e2a39bf9ffbbf8f54d7ef95a5  $REC.tgz" | sha256sum -c - && tar xzf $REC.tgz -C $REC --strip-components=1
 adb shell wm density 320; adb shell wm size 823x1920; sleep 3
 adb shell run-as $PKG rm -f files/deck.json shared_prefs/deck.xml   # from the top of side A
 timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
@@ -140,6 +144,8 @@ raw() { timeout 15 adb shell run-as $PKG cat files/deck.json 2>/dev/null; }
 if ! wait_playing; then warn "Continuo: playback never started; not checked"
 else
   : > join.txt
+  timeout -k 5 120 $REC/scrcpy --no-video --no-window --no-control --no-playback --audio-codec=raw --record=/tmp/join.wav > scrcpy.txt 2>&1 &
+  rec=$!
   for i in $(seq 1 130); do
     raw >> join.txt; echo >> join.txt; sleep 0.4
     [ "$(tail -2 join.txt | python3 -c "
@@ -151,24 +157,12 @@ for l in sys.stdin:
     except Exception: pass
 print(n)")" = 1 ] && break
   done
-  res=$(python3 - <<'PY'
-import json, statistics as st
-a, b = [], []
-for l in open('join.txt'):
-    try: d = json.loads(l)
-    except Exception: continue
-    if not d['playing'] or d['side'] != 'A': continue
-    off = d['clock'] / 1000 - (d['start'] + d['pos'])
-    if d['start'] == 0 and d['pos'] > 25: a.append(off)
-    if d['start'] > 0 and 1 < d['pos'] < 20: b.append(off)
-if len(a) < 4 or len(b) < 4: print('none', len(a), len(b))
-else: print(round((st.median(b) - st.median(a)) * 1000), len(a), len(b))
-PY
-)
-  set -- $res
-  if [ "$1" = none ]; then warn "Continuo: too few samples round the join ($2 before, $3 after); not counted"
-  elif [ "$1" -le 60 ]; then note "Continuo: one track ran into the next, $1 ms between them ($2 and $3 samples)"
-  else fail "Continuo: a hole of $1 ms between two tracks"; fi
+  kill -TERM $rec; wait $rec; tail -5 scrcpy.txt; ls -l /tmp/join.wav
+  set -- $(python3 tools/hole.py /tmp/join.wav 2>&1 | tail -1)
+  if [ "$1" = none ] || ! [ "$1" -ge 0 ] 2>/dev/null; then warn "Continuo: the sound at the join could not be measured ($*); not counted. $(tail -1 scrcpy.txt)"
+  elif [ "$1" -le 30 ]; then note "Continuo: one track ran into the next, $1 ms of silence between them (longest elsewhere in the recording $2 ms)"
+  else fail "Continuo: $1 ms of silence between two tracks (longest elsewhere in the recording $2 ms)"; fi
+  sleep 2
 
   # A call: it rings, is answered, and ends. The tape waits where it is, then carries on by itself.
   set -- $(deck); before=$2

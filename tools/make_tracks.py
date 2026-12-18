@@ -7,7 +7,7 @@ import math, os, shutil, struct, subprocess, sys, wave
 
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
-rate = 22050
+rate = 44100
 TITLES = ("Open Road", "Long Light", "Late Swim", "Last Boat")
 for n, freq in enumerate((220.0, 277.18, 329.63, 440.0), 1):
     wav = os.path.join(out, f"{n:02d}.wav")
@@ -16,7 +16,7 @@ for n, freq in enumerate((220.0, 277.18, 329.63, 440.0), 1):
         w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(2 * math.pi * freq * i / rate))) for i in range(rate * 45)))
     if shutil.which("ffmpeg"):
         mp3 = os.path.join(out, f"{n:02d} {TITLES[n - 1]}.mp3")
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", wav, "-codec:a", "libmp3lame", "-b:a", "64k",
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", wav, "-codec:a", "libmp3lame", "-b:a", "128k",
                         "-metadata", f"title={TITLES[n - 1]}", "-metadata", "artist=Sample Artist", "-metadata", "album_artist=Sample Artist",
                         "-metadata", "album=Summer Sessions", "-metadata", f"track={n}", "-metadata", "genre=Sample", mp3], check=True)
         os.remove(wav)
