@@ -118,4 +118,6 @@ jobs:
             showcase-*.png
             shot-win-*.png
             windows.txt
+            join.txt
+            scrcpy.txt
             app-log-windows.txt

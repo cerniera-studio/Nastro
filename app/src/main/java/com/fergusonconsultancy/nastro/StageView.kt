@@ -154,7 +154,8 @@ class StageView(ctx: Context) : View(ctx) {
     private fun keyState(dt: Float) {
         holdNow += ((if (Deck.hold) 1f else 0f) - holdNow) * (1 - exp(-dt / 0.12f))
         // a tape waits, stopped, with the door shut: play invites
-        val waiting = Deck.tape != null && Deck.mode == Deck.Mode.STOP && Deck.door < 0.05f && !Deck.compartmentOpen && !Deck.hold && Deck.pending == null
+        // (and held by a call, play still latched, it waits the same way)
+        val waiting = Deck.tape != null && (Deck.mode == Deck.Mode.STOP || Deck.held) && Deck.door < 0.05f && !Deck.compartmentOpen && !Deck.hold && Deck.pending == null
         inviteNow += ((if (waiting) 1f else 0f) - inviteNow) * (1 - exp(-dt / 0.6f))
         // the side's music running out, with auto reverse on: the last 20 seconds
         val left = Deck.musicLeft()
@@ -722,6 +723,7 @@ class StageView(ctx: Context) : View(ctx) {
     private var shelfFrom: Triple<Float, Float, Float>? = null  // y, scroll, max move
     private var vt: VelocityTracker? = null
     private var wasPlaying = false
+    private var wasHeld = false
     private var wheelFrom: Pair<Float, Float>? = null           // y, volume
 
     // ---- the J-card (27 Nov 2026) -------------------------------------------------------------------
@@ -746,7 +748,7 @@ class StageView(ctx: Context) : View(ctx) {
     private fun startWind(hx: Float, hy: Float, a0: Float, left: Boolean) {
         removeCallbacks(showCard)
         wind = Triple(hx, hy, a0); windLeft = left
-        wasPlaying = Deck.mode == Deck.Mode.PLAY
+        wasPlaying = Deck.mode == Deck.Mode.PLAY; wasHeld = Deck.held
         Deck.stop(); Deck.dragging = true; parent?.requestDisallowInterceptTouchEvent(true)
     }
 
@@ -1046,7 +1048,7 @@ class StageView(ctx: Context) : View(ctx) {
                     } else if (d[2] < dp(6f)) holdNudgeAt = SystemClock.uptimeMillis()
                     invalidate(); return true
                 }
-                if (wind != null) { wind = null; Deck.dragging = false; if (wasPlaying) Deck.press(Deck.Key.PLAY) }
+                if (wind != null) { wind = null; Deck.dragging = false; if (wasPlaying) Deck.press(Deck.Key.PLAY, byHand = !wasHeld) }
                 swipeFrom?.let { (x0, y0) ->
                     val dx = x - x0; val dy = y - y0
                     // upright in the window, turning the tape over is a sideways swipe; lying flat, an upward or downward one

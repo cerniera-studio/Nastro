@@ -50,6 +50,6 @@ android {
     }
 }
 
-// No libraries: the platform's MediaPlayer, MediaSession and Canvas do everything.
+// No libraries: the platform's MediaCodec, AudioTrack, MediaSession and Canvas do everything.
 dependencies {
 }

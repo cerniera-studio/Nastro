@@ -5,10 +5,10 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.media.audiofx.BassBoost
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import kotlin.math.abs
 import kotlin.math.exp
@@ -152,8 +152,89 @@ object Deck {
         return (((r - HUB_R) / 0.0125) / 2).toInt() % 1000
     }
 
+    // ---- Continuo: the tape held (18 Dec 2026) --------------------------------------------------
+    // A phone call holds the tape instead of stopping it: play stays latched, the pinch roller lifts off
+    // and the reels stand still, as with a deck's pause. When the call ends the music carries on from
+    // the same place. Anything that takes the phone's sound for a moment (a spoken direction, the
+    // assistant) holds it the same way; another player starting stops it, as before.
+    private var heldNow = false
+    /** The tape will carry on by itself: it is waiting for a call, or whatever has the sound, to finish. */
+    val held get() = heldNow && running
+    /** Play is down, whichever way it is going about it: playing, winding to a track, or past a side's blank end. */
+    val running get() = mode == Mode.PLAY || mode == Mode.AMS || blank
+    /** You pressed play during a call yourself: let it play if the phone allows it. */
+    private var insist = false
+    private var callSeen = false
+    private var refusals = 0
+
+    private fun inCall() = (app.getSystemService(AudioManager::class.java)?.mode ?: AudioManager.MODE_NORMAL) != AudioManager.MODE_NORMAL
+
+    private val awake by lazy {
+        app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nastro:held").apply { setReferenceCounted(false) }
+    }
+
+    /** Some calls take the sound for good rather than lending it back, so the call itself is watched too. */
+    private val watch = object : Runnable {
+        override fun run() {
+            if (!held) return
+            awake.acquire(3000)
+            when {
+                inCall() -> { callSeen = true; refusals = 0; main.postDelayed(this, 1000) }
+                callSeen -> carryOn()
+                else -> stop()      // no call: another player has taken over
+            }
+        }
+    }
+
+    private fun holdTape() {
+        if (!running) { if (mode != Mode.STOP) stop(); return }
+        insist = false
+        if (heldNow) return
+        heldNow = true
+        Audio.pause(); Sfx.update(0.0, false)
+        save(); wake(); notifyChanged()
+    }
+
+    private fun carryOn() {
+        main.removeCallbacks(watch)
+        if (!heldNow) return
+        heldNow = false
+        // the screen may be off: stay awake until the player is running and holds its own lock
+        awake.acquire(5000)
+        wake(); notifyChanged()
+    }
+
+    private fun letGo() { heldNow = false; callSeen = false; insist = false; refusals = 0; main.removeCallbacks(watch) }
+
+    /** The sound has been taken: lent ([forGood] false) to come back, or given to something else. */
+    internal fun soundTaken(forGood: Boolean) {
+        holdTape()
+        if (forGood && held) {
+            // a call can take the sound a moment before the phone says it is in one
+            callSeen = inCall()
+            main.removeCallbacks(watch); main.postDelayed(watch, 1200)
+        }
+    }
+
+    internal fun soundBack() {
+        // a call taken with the phone open doesn't count towards the door having stood open too long
+        if (compartmentOpen && resumeOnShut) openedAt = SystemClock.uptimeMillis()
+        carryOn()
+    }
+
+    /** May the tape start sounding now? If a call is on it is held, to start when the call ends. */
+    internal fun maySound(ask: () -> Boolean): Boolean {
+        val call = inCall()
+        if ((!call || insist) && ask()) { refusals = 0; return true }
+        if (!call && ++refusals > 60) { stop(); return false }
+        holdTape(); callSeen = true
+        main.removeCallbacks(watch); main.postDelayed(watch, 1000)
+        return false
+    }
+
     // ---- Keys -----------------------------------------------------------------------------------
-    fun press(key: Key) {
+    /** [byHand] false where play only goes back to what it was doing: it won't play over a call. */
+    fun press(key: Key, byHand: Boolean = true) {
         if (hold) { onEvent?.invoke(Event.REFUSED); return }
         // With the door open nothing runs (a play key pressed from the notification is remembered
         // for when the door shuts)
@@ -164,6 +245,7 @@ object Deck {
             Key.PLAY -> {
                 if (door > 0.05f || doorTarget > 0f) { doorTarget = 0f }
                 startService()
+                letGo(); insist = byHand
                 mode = Mode.PLAY; amsTarget = null; blank = false
             }
             Key.STOP -> if (mode == Mode.STOP) openDoor() else stop()
@@ -188,12 +270,13 @@ object Deck {
 
     /** Stop without opening the door (notification, headset, audio focus loss). */
     fun stop() {
+        letGo()
         mode = Mode.STOP; amsTarget = null; blank = false
         Sfx.update(0.0, false)
         save(); wake(); notifyChanged()
     }
 
-    fun openDoor() { mode = Mode.STOP; doorTarget = 1f; save(); wake(); notifyChanged() }
+    fun openDoor() { letGo(); mode = Mode.STOP; doorTarget = 1f; save(); wake(); notifyChanged() }
     fun closeDoor() { if (pending == null) { doorTarget = 0f; wake() } }
     val doorOpening get() = doorTarget > 0.5f
 
@@ -212,6 +295,7 @@ object Deck {
     /** Swipe: take the tape out in your mind's eye and turn it over. */
     fun turnOver() {
         if (hold || flipping || tape == null || door > 0.05f) return
+        letGo()
         mode = Mode.STOP; flipping = true; flip = 0f
         onEvent?.invoke(Event.KEY); wake()
     }
@@ -271,7 +355,8 @@ object Deck {
         compartmentOpen = open
         if (open) {
             openedAt = SystemClock.uptimeMillis()
-            resumeOnShut = mode == Mode.PLAY || mode == Mode.AMS
+            resumeOnShut = running
+            letGo()
             if (mode != Mode.STOP) { mode = Mode.STOP; amsTarget = null; blank = false; Sfx.update(0.0, false); onEvent?.invoke(Event.KEY) }
             doorShutQuietly(); save(); wake(); notifyChanged()
         } else {
@@ -298,7 +383,7 @@ object Deck {
     fun eject() {
         val t = tape ?: return
         if (hold || pending != null || flipping) return
-        save()
+        save(); letGo()
         mode = Mode.STOP; amsTarget = null; blank = false; v = 0.0; engage = 0f
         Audio.release(); Sfx.update(0.0, false)
         resumeOnShut = false
@@ -309,6 +394,7 @@ object Deck {
     }
 
     private fun insert(t: Tape) {
+        letGo()
         tape = t; empty = false
         val p = prefs()
         // Every tape is where you left it
@@ -353,12 +439,12 @@ object Deck {
     private val ticker = object : Runnable {
         override fun run() {
             tick(SystemClock.uptimeMillis())
-            if (animating()) main.postDelayed(this, 16) else if (mode == Mode.PLAY) main.postDelayed(this, 250)
+            if (animating()) main.postDelayed(this, 16) else if (mode == Mode.PLAY && !held) main.postDelayed(this, 250)
         }
     }
     fun wake() { main.removeCallbacks(ticker); main.post(ticker) }
-    fun animating() = (engage > 0f && engage < 1f) || mode == Mode.FF || mode == Mode.REW || mode == Mode.AMS || abs(v) > 0.002 && mode != Mode.PLAY ||
-        door != doorTarget || flipping || pending != null || conc > 0.002f || (mode == Mode.PLAY && abs(v - dir) > 0.01)
+    fun animating() = (engage > 0f && engage < 1f) || mode == Mode.FF || mode == Mode.REW || mode == Mode.AMS || abs(v) > 0.002 && (mode != Mode.PLAY || held) ||
+        door != doorTarget || flipping || pending != null || conc > 0.002f || (mode == Mode.PLAY && !held && abs(v - dir) > 0.01)
 
     /** Advance the machine to [now] (uptime ms). Safe to call from every frame and from the ticker. */
     fun tick(now: Long) {
@@ -369,7 +455,7 @@ object Deck {
 
         var target = 0.0
         if (door < 0.02f && !flipping) target = when (mode) {
-            Mode.PLAY -> dir.toDouble()
+            Mode.PLAY -> if (held) 0.0 else dir.toDouble()
             Mode.FF -> dir * Prefs.windX.toDouble()
             Mode.REW -> -dir * Prefs.windX.toDouble()
             Mode.AMS -> amsTarget?.let { sign(it - x) * Prefs.windX.toDouble() } ?: 0.0
@@ -385,12 +471,19 @@ object Deck {
         val prevX = x
         x = if (audioMaster) {
             val tr = Audio.track
-            if (tr != null) xFromSidePos(tr.start + Audio.positionSecs()).coerceIn(0.0, 1.0) else x
-        } else (x + v * dt / L).coerceIn(0.0, 1.0)
+            if (tr != null) xFromSidePos(tr.start + Audio.positionSecs().coerceAtMost(tr.durSecs - JOIN)).coerceIn(0.0, 1.0) else x
+        } else {
+            val on = (x + v * dt / L).coerceIn(0.0, 1.0)
+            // Until the player hands over, the tape stays on the track being played: running a hair past
+            // its end would call for the next track, and cut off the one already lined up
+            val tr = if (mode == Mode.PLAY && Audio.isActive() && v * dir > 0) Audio.track else null
+            val end = tr?.let { xFromSidePos(it.start + it.durSecs - JOIN) }
+            if (end == null || (on - end) * dir <= 0) on else if ((x - end) * dir > 0) x else end
+        }
 
         // Music sensor arrival
         amsTarget?.let { a ->
-            if (mode == Mode.AMS && (a - prevX) * (a - x) <= 0) { x = a; amsTarget = null; mode = Mode.PLAY; v = dir.toDouble(); notifyChanged() }
+            if (mode == Mode.AMS && (a - prevX) * (a - x) <= 0) { x = a; amsTarget = null; mode = Mode.PLAY; v = if (held) 0.0 else dir.toDouble(); notifyChanged() }
         }
         // End of what was recorded: wind past the blank
         if (mode == Mode.PLAY && !audioMaster && sidePos() >= sideEnd() * L - 0.05 && sidePos() < L - 0.5) { mode = Mode.FF; blank = true }
@@ -400,7 +493,10 @@ object Deck {
             v = 0.0
             if (atSideEnd && (mode == Mode.PLAY || blank) && autoRev) { dir = -dir; mode = Mode.PLAY; blank = false }
             else { mode = Mode.STOP; blank = false }
-            onEvent?.invoke(Event.KEY); notifyChanged()
+            // silent while a call holds the tape
+            if (!heldNow) onEvent?.invoke(Event.KEY)
+            if (mode == Mode.STOP) letGo()
+            notifyChanged()
         }
 
         // Reels: each turns at tape speed over its own radius
@@ -412,7 +508,8 @@ object Deck {
         // The transport follows the reels: the head is in only for play, out for stop and winding.
         // It travels in about a tenth of a second, the click of a real mechanism, never springing back
         val headIn = mode == Mode.PLAY && door < 0.02f && !flipping
-        val et = if (headIn) 1f else 0f
+        // held, the head stays in the cassette and the pinch roller lifts off the capstan, half way back
+        val et = if (!headIn) 0f else if (held) 0.5f else 1f
         engage += (et - engage) * (1 - exp(-dt / if (headIn) 0.035 else 0.045)).toFloat()
         if (abs(engage - et) < 0.003f) engage = et
         tapeMmS = if (dt > 0) rightward.toFloat() else 0f
@@ -444,7 +541,7 @@ object Deck {
         doorAndLoading(dt, now)
 
         syncAudio()
-        Sfx.update(v, mode == Mode.PLAY)
+        Sfx.update(if (heldNow) 0.0 else v, mode == Mode.PLAY && !heldNow)
         if (now - lastSave > 5000) { lastSave = now; save() }
     }
 
@@ -474,21 +571,35 @@ object Deck {
 
     // ---- Audio follows the tape -----------------------------------------------------------------
     private fun syncAudio() {
-        val want = mode == Mode.PLAY && abs(v - dir) < 0.08 && door < 0.02f && !flipping && !dragging
+        val want = mode == Mode.PLAY && !held && abs(v - dir) < 0.08 && door < 0.02f && !flipping && !dragging
         if (want) {
             val cur = current()
             val tr = cur.track ?: return
-            if (Audio.track?.id != tr.id || !Audio.isActive()) Audio.play(app, tr, cur.into)
+            if (Audio.track?.id != tr.id || !Audio.isActive()) Audio.play(app, tr, cur.into, after(tr))
+            // Continuo: the next track on the side follows this one on the same unbroken stream
+            else Audio.follow(app, after(tr))
         } else if (Audio.isActive()) {
             Audio.pause()
         }
     }
 
-    /** A track finished: the next one on the side, or the blank and the turn. */
+    private const val JOIN = 0.06
+
+    /** The track after [tr] on this side. By song and place: the shelf may have been rebuilt, and a mixtape can repeat a song. */
+    private fun after(tr: Track): Track? {
+        val L = sideList()
+        val i = L.indexOfFirst { it.id == tr.id && abs(it.start - tr.start) < 0.5 }
+        return L.getOrNull((if (i >= 0) i else L.indexOfFirst { it.id == tr.id }) + 1)
+    }
+
+    /** The player ran straight from one track into [next]; the tape is where the music is. */
+    internal fun ranOn(next: Track) { x = xFromSidePos(next.start); wake(); notifyChanged() }
+
+    /** A track finished with nothing lined up: the next one on the side, or the blank and the turn. */
     internal fun trackEnded(tr: Track) {
-        val L = sideList(); val i = L.indexOf(tr)
-        val next = L.getOrNull(i + 1)
-        if (next != null) { x = xFromSidePos(next.start); Audio.play(app, next, 0.0) }
+        val next = after(tr)
+        if (next != null) { x = xFromSidePos(next.start); if (mode == Mode.PLAY && !held) Audio.play(app, next, 0.0, after(next)) else Audio.release() }
+        else if (mode != Mode.PLAY) { x = xFromSidePos(tr.start + tr.durSecs); Audio.release() }
         else { x = xFromSidePos(tr.start + tr.durSecs); Audio.release(); mode = Mode.FF; blank = true }
         wake(); notifyChanged()
     }
@@ -498,77 +609,58 @@ object Deck {
     }
 }
 
-/** One MediaPlayer, prepared off the main thread's frame budget. */
-object Audio {
-    private var mp: MediaPlayer? = null
+/** The tape's sound: one unbroken [TapePath] while it plays, with Mega Bass and the phone's say over who may sound. */
+object Audio : TapePath.Says {
+    private var path: TapePath? = null
     private var bass: BassBoost? = null
+    private var session = 0
     var track: Track? = null; private set
-    private var prepared = false
     private var wantPlaying = false
-    private var seeking = false
-    private var offset = 0.0
     private var focus: AudioFocusRequest? = null
 
-    fun isActive() = mp != null && wantPlaying
-    fun isPlaying() = prepared && !seeking && runCatching { mp?.isPlaying == true }.getOrDefault(false)
-    fun positionSecs(): Double = if (prepared && !seeking) (mp?.currentPosition ?: 0) / 1000.0 else offset
-    val sessionId get() = mp?.audioSessionId ?: 0
+    fun isActive() = path != null && wantPlaying
+    fun isPlaying() = path?.sounding == true
+    fun positionSecs(): Double = path?.position() ?: 0.0
 
-    fun play(ctx: Context, tr: Track, offsetSecs: Double) {
-        if (!requestFocus(ctx)) { Deck.stop(); return }
-        if (track?.id == tr.id && mp != null) {
-            wantPlaying = true; offset = offsetSecs
-            if (prepared) {
-                val p = mp!!
-                // The tape may have been wound since this track paused: play from where it is now
-                if (abs(p.currentPosition / 1000.0 - offsetSecs) > 0.8) { seeking = true; p.seekTo((offsetSecs * 1000).toLong(), MediaPlayer.SEEK_CLOSEST) }
-                if (!p.isPlaying) p.start()
-            }
-            return
+    /** Play [tr] from [offsetSecs], with [after] to follow it straight on. */
+    fun play(ctx: Context, tr: Track, offsetSecs: Double, after: Track?) {
+        if (!Deck.maySound { requestFocus(ctx) }) return
+        val p = path
+        // The tape may have been wound since this track paused: play from where it is now
+        if (p != null && track?.id == tr.id && abs(p.position() - offsetSecs) <= 0.8 && p.queue(after)) {
+            track = tr; wantPlaying = true; p.play(); return
         }
         release()
-        track = tr; wantPlaying = true; offset = offsetSecs
-        val p = MediaPlayer()
-        mp = p
-        p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        p.setWakeMode(ctx, android.os.PowerManager.PARTIAL_WAKE_LOCK)
-        p.setOnSeekCompleteListener { if (mp === it) seeking = false }
-        p.setOnPreparedListener {
-            if (mp !== it) return@setOnPreparedListener
-            prepared = true
-            bass(Deck.megaBass)
-            val ms = (offset * 1000).toInt()
-            if (ms > 300) { seeking = true; it.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST) }
-            if (wantPlaying) it.start()
-        }
-        p.setOnCompletionListener { if (mp === it) Deck.trackEnded(tr) }
-        p.setOnErrorListener { mp2, _, _ -> if (mp === mp2) Deck.trackEnded(tr); true }
-        runCatching {
-            p.setDataSource(ctx, tr.uri)
-            p.prepareAsync()
-        }.onFailure { Deck.trackEnded(tr) }
+        if (session == 0) session = ctx.getSystemService(AudioManager::class.java).generateAudioSessionId()
+        if (Deck.megaBass) bass(true)
+        track = tr; wantPlaying = true
+        path = TapePath(ctx, tr, offsetSecs, session, after, this).also { it.play() }
     }
+
+    /** What follows the track playing. If the shelf changed and something else is already on its way, start again from here. */
+    fun follow(ctx: Context, after: Track?) {
+        val p = path ?: return; val tr = track ?: return
+        if (!p.queue(after)) { val at = p.position(); release(); play(ctx, tr, at, after) }
+    }
+
+    override fun ranOn(track: Track) { this.track = track; Deck.ranOn(track) }
+    override fun finished() { track?.let { Deck.trackEnded(it) } }
+    override fun lost() { release(); Deck.wake() }
 
     internal fun relinkTrack(tr: Track) { track = tr }
 
-    fun pause() {
-        wantPlaying = false
-        runCatching { if (prepared && mp?.isPlaying == true) mp?.pause() }
-    }
+    fun pause() { wantPlaying = false; path?.pause() }
 
-    fun release() {
-        wantPlaying = false; prepared = false; seeking = false; track = null
-        runCatching { bass?.release() }; bass = null
-        runCatching { mp?.release() }; mp = null
-    }
+    fun release() { wantPlaying = false; track = null; path?.release(); path = null }
 
-    /** Mega Bass: the platform's bass boost on this player's session. */
+    /** Mega Bass: the platform's bass boost on the tape's session, kept across tapes while it is on. */
     fun bass(on: Boolean) {
-        val p = mp ?: return
+        if (session == 0) return
         runCatching {
-            if (bass == null) bass = BassBoost(0, p.audioSessionId)
+            if (bass == null) { if (!on) return; bass = BassBoost(0, session) }
             bass?.setStrength(if (on) 1000 else 0)
             bass?.enabled = on
+            if (!on) { bass?.release(); bass = null }
         }
     }
 
@@ -577,7 +669,11 @@ object Audio {
         val req = focus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setOnAudioFocusChangeListener { change ->
-                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) Deck.stop()
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS -> Deck.soundTaken(forGood = true)
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> Deck.soundTaken(forGood = false)
+                    AudioManager.AUDIOFOCUS_GAIN -> Deck.soundBack()
+                }
             }.build().also { focus = it }
         return am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }

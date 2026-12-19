@@ -6,6 +6,7 @@
 # 1. A tape playing full screen keeps playing, and moving on, through a turn.
 # 2. In a pop-up window, through shrinking the window to half width.
 # 3. ...and while another app is in front.
+# 4. Continuo: no hole between two tracks, and a phone call holds the tape, which carries on after it.
 # Playback is seen through files/deck.json, which debug builds write every half second.
 #
 # Pop-up windows need freeform support, which the emulator only reads at boot: this reboots it
@@ -129,7 +130,93 @@ else
 fi
 timeout 20 adb shell am force-stop $PKG
 
-# ---- 4. Pictures for the studio's site, of a sample tape (Summer Sessions, by Sample Artist): the
+# ---- 4. Continuo (18 Dec 2026): one track runs into the next with no hole, and a phone call holds the tape
+# What the phone actually plays is recorded (scrcpy, on the runner only) and the silence at the join measured
+# in it (tools/hole.py). A clock set against the deck's own place can't tell
+# a hole in the sound from the position settling after the change.
+REC=/tmp/scrcpy
+mkdir -p $REC && curl -sSL --retry 3 -o $REC.tgz https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-linux-x86_64-v3.3.4.tar.gz \
+  && echo "0305d98c06178c67e12427bbf340c436d0d58c9e2a39bf9ffbbf8f54d7ef95a5  $REC.tgz" | sha256sum -c - && tar xzf $REC.tgz -C $REC --strip-components=1
+adb shell wm density 320; adb shell wm size 823x1920; sleep 3
+adb shell run-as $PKG rm -f files/deck.json shared_prefs/deck.xml   # from the top of side A
+timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+state() {  # the deck, and the phone's own idea of whether a call is on
+  raw | python3 -c "
+import sys, json
+try: d = json.load(sys.stdin); print(d['mode'], 'playing' if d['playing'] else 'silent', 'held' if d.get('held') else 'not held', 'side', d['side'], 'track', d['track'], round(d['pos'], 1), end='')
+except Exception: print('unread', end='')"
+  echo " $(timeout 15 adb shell dumpsys audio | grep -m1 -oE 'MODE_(NORMAL|RINGTONE|IN_CALL|IN_COMMUNICATION)')"
+}
+raw() { timeout 15 adb shell run-as $PKG cat files/deck.json 2>/dev/null; }
+join() {  # <what> <side> <index of the second track on the side> <first tone> <second tone>: record through the join
+  : > join.txt; rm -f /tmp/join.wav
+  timeout -k 5 120 $REC/scrcpy --no-video --no-window --no-control --no-playback --audio-codec=raw --record=/tmp/join.wav > scrcpy.txt 2>&1 &
+  local rec=$!
+  sleep 3; for i in $(seq 1 15); do adb shell input keyevent KEYCODE_VOLUME_UP; done   # the recorder's own route, turned up
+  for i in $(seq 1 130); do
+    raw >> join.txt; echo >> join.txt; sleep 0.4
+    [ "$(tail -2 join.txt | python3 -c "
+import sys, json
+n = 0
+for l in sys.stdin:
+    try:
+        d = json.loads(l); n = int(d['side'] == '$2' and d['track'] == $3 and d['pos'] > 6)
+    except Exception: pass
+print(n)")" = 1 ] && break
+  done
+  kill -TERM $rec; wait $rec; tail -5 scrcpy.txt; ls -l /tmp/join.wav
+  set -- "$1" $(python3 tools/hole.py /tmp/join.wav $4 $5 2>&1 | tail -1)
+  if [ "$2" = none ] || ! [ "$2" -ge 0 ] 2>/dev/null; then warn "Continuo, $1: the sound at the join could not be measured ($*); not counted. $(tail -1 scrcpy.txt) $(state)"
+  elif [ "$2" -le 30 ]; then note "Continuo, $1: one track ran into the next, $2 ms of silence between them (longest elsewhere in the recording $3 ms)"
+  else fail "Continuo, $1: $2 ms of silence between two tracks (longest elsewhere in the recording $3 ms)"; fi
+}
+if ! wait_playing; then warn "Continuo: playback never started; not checked"
+else
+  join "MP3 into MP3" A 1 220 277.18
+  # side B, wound to 25 s into its first track (the sides are 30 minutes): MP3 at 44.1 kHz into AAC at 48
+  adb shell am force-stop $PKG; sleep 1
+  timeout 15 adb shell run-as $PKG cat shared_prefs/deck.xml > /tmp/deck.xml
+  python3 - <<'PY'
+import re
+s = open('/tmp/deck.xml').read()
+i = re.search(r'name="x_(-?\d+)"', s).group(1)
+s = re.sub(r'\s*<[a-z]+ name="[xbd]_%s"[^>]*/>' % i, '', s)
+s = s.replace('</map>', '<float name="x_%s" value="%f" /><boolean name="b_%s" value="true" /><int name="d_%s" value="-1" /></map>' % (i, 1 - 25 / 1800, i, i))
+open('/tmp/deck.xml', 'w').write(s)
+PY
+  adb push /tmp/deck.xml /data/local/tmp/deck.xml >/dev/null; adb shell chmod 644 /data/local/tmp/deck.xml
+  adb shell run-as $PKG cp /data/local/tmp/deck.xml shared_prefs/deck.xml
+  timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+  wait_playing; state
+  join "MP3 at 44.1 kHz into AAC at 48" B 1 329.63 440
+  sleep 1; rec_end=$(state)
+
+  # A call: it rings, is answered, and ends. The tape waits where it is, then carries on by itself.
+  # Started afresh, so the recorder's coming and going has no part in it.
+  adb shell am force-stop $PKG; sleep 1
+  timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+  wait_playing; sleep 2; s0=$(state)
+  for n in 1 2 3; do
+    adb emu gsm call 5551234; sleep 5
+    set -- $(deck); ringing=$1; at=$2; s1=$(state)
+    adb emu gsm accept 5551234; sleep 5
+    timeout 30 adb shell am start --windowingMode 1 -n $PKG/.MainActivity >/dev/null; sleep 3
+    set -- $(deck); during=$1; at2=$2; s2=$(state); [ $n = 1 ] && shot call-held
+    adb emu gsm cancel 5551234
+    for i in $(seq 1 15); do sleep 1; set -- $(deck); [ "$1" = true ] && break; done
+    after=$1; at3=$2; s3=$(state); [ $n = 1 ] && shot call-ended
+    said="call $n; recorder off: $rec_end; before: $s0; ringing: $s1; answered: $s2; ended, $i s on: $s3"
+    if ! alive || [ -z "$after" ]; then warn "Continuo: the emulator stopped responding in the call; not counted ($said)"
+    elif [ "$ringing" != false ] || [ "$during" != false ]; then fail "Continuo: the tape played on through a call ($said)"
+    elif [ "$after" = true ] && python3 -c "import sys; sys.exit(0 if abs($at2 - $at) < 0.5 and -0.2 < $at3 - $at2 < 12 else 1)"; then
+      note "Continuo: a call held the tape at $at2 s and it carried on when the call ended ($said)"
+    else fail "Continuo: the tape didn't carry on after the call ($said)"; fi
+    sleep 3; s0=$(state)
+  done
+fi
+timeout 20 adb shell am force-stop $PKG
+
+# ---- 5. Pictures for the studio's site, of a sample tape (Summer Sessions, by Sample Artist): the
 # player open on the main screen, full screen, and the cover playing, upright and turned. Nothing here
 # fails the run.
 adb shell wm density 280; adb shell wm size 1503x1568; sleep 3

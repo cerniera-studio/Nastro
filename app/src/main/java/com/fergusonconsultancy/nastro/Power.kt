@@ -46,7 +46,7 @@ object Power {
         val sp = app.getSharedPreferences("nastro_power", Context.MODE_PRIVATE)
         rate = sp.getFloat("rate", START_RATE); learned = sp.getInt("learned", 0)
         app.registerReceiver(rx, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { take(app, it) }
-        Deck.listen { if (Deck.mode != Deck.Mode.PLAY) playedThrough = false }
+        Deck.listen { if (Deck.mode != Deck.Mode.PLAY || Deck.held) playedThrough = false }
     }
 
     private fun take(c: Context, i: Intent) {
@@ -72,7 +72,7 @@ object Power {
         }
         if (lv != lastLevel || ch != charging) {
             lastLevel = lv; lastAt = now
-            playedThrough = Deck.mode == Deck.Mode.PLAY
+            playedThrough = Deck.mode == Deck.Mode.PLAY && !Deck.held
         }
         val changed = lv != level || ch != charging
         level = lv; charging = ch
