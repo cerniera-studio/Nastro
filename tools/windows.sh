@@ -247,12 +247,15 @@ timeout 20 adb shell am force-stop $PKG
 finish() { adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; echo \"<map><string name=\\\"finish\\\">$1</string></map>\" > shared_prefs/settings.xml'"; }
 finish nero
 adb shell run-as $PKG cat shared_prefs/settings.xml
-adb shell wm density 420; adb shell wm size 1080x2520; sleep 3
+adb shell wm density 320; adb shell wm size 823x1920; sleep 3   # the Fold's cover's proportions
+adb shell run-as $PKG rm -f shared_prefs/deck.xml   # from the top of side A
 timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
 sleep 8; shot nero-cover
 adb shell settings put system user_rotation 1; sleep 5; shot nero-cover-turned
 adb shell settings put system user_rotation 0; sleep 5
-adb shell input tap 540 2370; sleep 4; shot nero-settings
+adb shell input tap 411 1808; sleep 4; shot nero-settings
+adb shell input keyevent BACK; sleep 2
+adb emu sensor set acceleration 2.6:9.2:1.5; sleep 0.5; shot nero-tilted   # the light moves with the hand
 timeout 20 adb shell am force-stop $PKG
 adb shell wm density 280; adb shell wm size 1503x1568; sleep 3
 timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null

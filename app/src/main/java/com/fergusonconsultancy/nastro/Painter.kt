@@ -1316,11 +1316,15 @@ class Painter(ctx: Context) {
     }
 
     /**
-     * Nero's lid edge (20 Dec 2026): the same chamfer, polished black. A black edge is seen only where it
-     * turns to the light, so it catches along the corner facing the lamp, a breath at the far corner, and
-     * between the two there is no line at all: the lid runs on into the phone. It follows the tilt.
+     * Nero's lid edge (20 Dec 2026): the same chamfer, polished black. Held still it isn't drawn at all: any
+     * line there outlines a panel inside the phone, the very seam this finish is there to lose, so the phone
+     * itself is the player. Tilt it and the black edge catches the light at the corner facing the lamp, as
+     * polished black does, then lets it go as the hand settles.
      */
     private fun neroEdge(c: Canvas, Ld: RectF, lr: Float, cw: Float) {
+        val q = ((kotlin.math.hypot(Light.x, Light.y) - 0.05f) / 0.45f).coerceIn(0f, 1f)
+        val turn = q * q * (3 - 2 * q)
+        if (turn < 0.01f) return
         val In = RectF(Ld.left + cw, Ld.top + cw, Ld.right - cw, Ld.bottom - cw)
         val ir = max(lr - cw, lr * 0.35f)
         val dx = Ld.width() * 0.22f * Light.x; val dy = Ld.height() * 0.12f * Light.y
@@ -1329,9 +1333,9 @@ class Painter(ctx: Context) {
         // the bevel's own width, polished
         r.set(Ld.left + cw / 2, Ld.top + cw / 2, Ld.right - cw / 2, Ld.bottom - cw / 2)
         s.color = Color.BLACK   // at full strength: the paint's own alpha would dim its shader
-        s.strokeWidth = cw; s.shader = lit(0.3f, 0.07f); c.drawRoundRect(r, max(0f, lr - cw / 2), max(0f, lr - cw / 2), s)
+        s.strokeWidth = cw; s.shader = lit(0.2f * turn, 0f); c.drawRoundRect(r, max(0f, lr - cw / 2), max(0f, lr - cw / 2), s)
         // the cut, where the bevel meets the face
-        s.strokeWidth = dp(0.8f); s.shader = lit(0.75f, 0.22f); c.drawRoundRect(In, ir, ir, s)
+        s.strokeWidth = dp(0.8f); s.shader = lit(0.75f * turn, 0.16f * turn); c.drawRoundRect(In, ir, ir, s)
         s.shader = null
     }
 
