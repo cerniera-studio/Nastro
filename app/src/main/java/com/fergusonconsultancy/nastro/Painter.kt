@@ -1327,15 +1327,12 @@ class Painter(ctx: Context) {
         if (turn < 0.01f) return
         val In = RectF(Ld.left + cw, Ld.top + cw, Ld.right - cw, Ld.bottom - cw)
         val ir = max(lr - cw, lr * 0.35f)
-        val dx = Ld.width() * 0.22f * Light.x; val dy = Ld.height() * 0.12f * Light.y
-        fun lit(a: Float, far: Float) = LinearGradient(Ld.left + dx, Ld.top + dy, Ld.right + dx, Ld.bottom + dy,
-            intArrayOf(Color.WHITE.a(a), Color.WHITE.a(a * 0.35f), 0, 0, Color.WHITE.a(far)), floatArrayOf(0f, 0.12f, 0.3f, 0.86f, 1f), Shader.TileMode.CLAMP)
-        // the bevel's own width, polished
-        r.set(Ld.left + cw / 2, Ld.top + cw / 2, Ld.right - cw / 2, Ld.bottom - cw / 2)
+        // a short glint round the corner facing the lamp, gone before it reaches the bridge or play's ring
         s.color = Color.BLACK   // at full strength: the paint's own alpha would dim its shader
-        s.strokeWidth = cw; s.shader = lit(0.2f * turn, 0f); c.drawRoundRect(r, max(0f, lr - cw / 2), max(0f, lr - cw / 2), s)
-        // the cut, where the bevel meets the face
-        s.strokeWidth = dp(0.8f); s.shader = lit(0.75f * turn, 0.16f * turn); c.drawRoundRect(In, ir, ir, s)
+        s.strokeWidth = dp(0.8f)
+        s.shader = LinearGradient(Ld.left, Ld.top, Ld.right, Ld.bottom,
+            intArrayOf(Color.WHITE.a(0.6f * turn), Color.WHITE.a(0.26f * turn), 0, 0), floatArrayOf(0f, 0.05f, 0.125f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(In, ir, ir, s)
         s.shader = null
     }
 

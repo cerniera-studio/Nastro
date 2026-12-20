@@ -423,7 +423,7 @@ The mockups: one in glossy piano black with steel keys, one in brushed black wit
 
 - **Black with the pixels off.** Only #000000 turns an OLED's pixels off, as dark as the bezel. So Nero's metal has no colour, no grain and no fall-off of light. It is seen only by what it reflects.
 - **One reflection.** A single soft window of light with one crisp edge lies across the face, as on black lacquer, and slides with the tilt. It dies to nothing inside the panel, so no light ever reaches the rim.
-- **No outline.** Held still, the lid's edge isn't drawn. Tilted, its polished black chamfer catches the light at the corner facing the lamp, then lets it go as the hand settles.
+- **No outline.** Held still, the lid's edge isn't drawn. Tilted, its polished black edge gives a short glint at the corner facing the lamp, then lets it go as the hand settles.
 - **The bridge** is a lit shoulder rising out of the black and running off into it at the phone's edge.
 - **Steel, not champagne.** Keys and Hold in turned steel, the wheel in black chrome, NASTRO in its bright metal. The lamps' amber is the only colour on the face.
 - **Open,** both halves' frames go the same way; the compartment, battery bay and tray keep a fine polished cut, lit on the far side; the shelf is lined in black suede.
