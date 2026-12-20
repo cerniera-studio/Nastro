@@ -39,6 +39,9 @@ object Light : SensorEventListener {
         m.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
     }
 
+    /** Debug builds' windows test (20 Dec 2026): the light held where a tilt would put it, for a picture. */
+    fun pose(px: Float, py: Float) { sm?.unregisterListener(this); x = px; y = py; onChange?.invoke() }
+
     fun stop() {
         sm?.unregisterListener(this); sm = null; onChange = null
         restX = Float.NaN; restY = Float.NaN

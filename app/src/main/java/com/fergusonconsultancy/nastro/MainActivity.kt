@@ -110,6 +110,8 @@ class MainActivity : Activity() {
         // --es eject 1: once a tape is in, set it back on the shelf (11 Dec 2026), for the emptied deck's picture
         var wantEject = intent?.getStringExtra("eject") == "1"
         intent?.removeExtra("eject")
+        // --es tilt <x>,<y>: the light as if the phone were tilted (20 Dec 2026); the emulator's sensors don't move it
+        intent?.getStringExtra("tilt")?.split(",")?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 2 }?.let { (tx, ty) -> root.postDelayed({ Light.pose(tx, ty) }, 1500) }
         var said = ""
         val tick = object : Runnable {
             override fun run() {

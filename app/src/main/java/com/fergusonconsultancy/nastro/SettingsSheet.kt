@@ -90,7 +90,7 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
         row("Tape hiss", "A faint ferric hiss under the music.", choice(listOf("Off" to false, "Subtle" to true), { Prefs.hiss }) { Prefs.hiss = it })
         row("Shelf order", "Artist and album have an A–Z index in the door's edge.", choice(listOf("Artist" to "artist", "Album" to "album", "Newest" to "newest"), { Prefs.order }) { if (it != Prefs.order) { Prefs.order = it; shelfChanged() } })
         row("Singles tapes", "An artist's singles share one tape.", choice(listOf("On" to true, "Off" to false), { Prefs.singles }) { if (it != Prefs.singles) { Prefs.singles = it; shelfChanged() } })
-        val finishSub = row("Finish", finishLine(), finishRow())
+        val finishSub = row("Finish", finishLine(), finishRow(), below = true)
         refreshers += { finishSub.text = finishLine() }
         row("Concentrato", "The deck empties as the tape winds faster.", choice(listOf("On" to true, "Off" to false), { Prefs.concentrato }) { Prefs.concentrato = it })
         row("Door swing on unfolding", "Turn off if it doubles up with Fold Motion.", choice(listOf("On" to true, "Off" to false), { Prefs.doorSwing }) { Prefs.doorSwing = it })
@@ -98,17 +98,18 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
         row("Haptics", "A click under every key.", choice(listOf("On" to true, "Off" to false), { Prefs.haptics }) { Prefs.haptics = it })
     }
 
-    private fun row(title: String, sub: String, control: View): TextView {
+    private fun row(title: String, sub: String, control: View, below: Boolean = false): TextView {
         val r = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            // seven finishes are wider than the cover can spare beside their words, so they sit below (20 Dec 2026)
+            orientation = if (below) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = if (below) Gravity.START else Gravity.CENTER_VERTICAL
             setPadding(0, dp(13), 0, dp(13))
         }
         val lab = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         lab.addView(text(title, 15f, INK, ui))
         val subV = text(sub, 12.5f, MUTED, ui).apply { setPadding(0, dp(3), dp(10), 0); setLineSpacing(0f, 1.2f) }
         lab.addView(subV)
-        r.addView(lab, LinearLayout.LayoutParams(0, -2, 1f))
-        r.addView(control)
+        r.addView(lab, if (below) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(control, LinearLayout.LayoutParams(-2, -2).apply { if (below) topMargin = dp(11) })
         panel.addView(View(context).apply { setBackgroundColor(RULE) }, LinearLayout.LayoutParams(-1, dp(1)))
         panel.addView(r)
         return subV
@@ -122,6 +123,7 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
         "ocra" -> "Ocra: Alfa Romeo's ochre, a deep brushed gold, with dark keys."
         "blue" -> "Blue: the WM-EX610's own light blue, the Walkman Nastro began from."
         "grey" -> "Grey: the WM-EX610's other colour, pale brushed silver."
+        "nero" -> "Nero: pure black, one with the black round the screen, with steel keys."
         "graphite" -> "Graphite: dark brushed steel, with silver keys."
         "rosso" -> "Rosso: a deep red, with cream keys."
         else -> "Visconti: Alfa Romeo's green, brushed, with champagne keys and details."
@@ -150,6 +152,7 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
         val box = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val swatches = linkedMapOf(
             "visconti" to intArrayOf(0xFF0B6A39.toInt(), 0xFF000805.toInt()),
+            "nero" to intArrayOf(0xFF2A2B2E.toInt(), 0xFF000000.toInt()),
             "blue" to intArrayOf(0xFFBFD4E8.toInt(), 0xFF7593B3.toInt()), "grey" to intArrayOf(0xFFE2E5E9.toInt(), 0xFF979EA6.toInt()),
             "graphite" to intArrayOf(0xFF61676F.toInt(), 0xFF2A2E33.toInt()), "rosso" to intArrayOf(0xFFD2363E.toInt(), 0xFF6E0A12.toInt()),
             "ocra" to intArrayOf(0xFFDDA637.toInt(), 0xFF5A3A09.toInt()),
@@ -160,7 +163,7 @@ class SettingsSheet(ctx: Context, private val shelfChanged: () -> Unit) : FrameL
                 val v = View(context).apply {
                     background = GradientDrawable(GradientDrawable.Orientation.TL_BR, e.value).apply {
                         shape = GradientDrawable.OVAL
-                        setStroke(dp(2), if (Prefs.finish == e.key) LED else 0x00000000)
+                        setStroke(dp(if (Prefs.finish == e.key) 2 else 1), if (Prefs.finish == e.key) LED else if (e.key == "nero") 0x40FFFFFF else 0x00000000)
                     }
                     contentDescription = e.key
                     setOnClickListener { Sfx.play(Sfx.S.STOP, 0.4f); Prefs.finish = e.key; refreshAll() }
