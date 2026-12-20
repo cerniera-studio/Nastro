@@ -4,8 +4,8 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Continuo: unbroken
 
-- [ ] A live or mixed album runs from one track into the next with no hole, over Bluetooth too
-- [ ] A phone call holds the tape and the music carries on by itself when it ends; a WhatsApp call does the same
+- [x] A live or mixed album runs from one track into the next with no hole, over Bluetooth too
+- [x] A phone call holds the tape and the music carries on by itself when it ends; a WhatsApp call does the same
 - [ ] An evening's playing with the screen off takes no more battery than before
 
 ## The door
