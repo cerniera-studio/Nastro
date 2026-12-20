@@ -18,6 +18,12 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] The compartment's detail stays crisp: the packs, the hubs, the head, the guide posts <!-- giro: main -->
 - [ ] The tape looks the same size on both screens as you fold and unfold
 
+## Nero: pure black
+
+- [ ] In Nero, the cover's face and the black round the screen read as one, in daylight and in the dark
+- [ ] In Nero, the open screen's frame runs into the black round it <!-- giro: main -->
+- [ ] In Nero, tilting the phone slides one reflection across the black, with no smearing, and the lid's edge lights only while it moves
+
 ## Light and controls
 
 - [ ] Tilting the phone moves the light across the metal, and it settles upper left

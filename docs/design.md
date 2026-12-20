@@ -414,3 +414,19 @@ On for everyone, with no setting and no new permission.
 - **Anything else that borrows the sound for a moment** (a spoken direction, the assistant) holds it the same way. Another music or video player starting stops the tape, as before, about a second later. Pulling the headphones out still stops it.
 - **Tested** on the emulator every build (tools/windows.sh, check 4): what the phone plays is recorded and the silence at the join measured (tools/hole.py), MP3 into MP3 and MP3 at 44.1 kHz into AAC at 48; then three calls ring, are answered and end. First passing run, build 140: 0 ms at both joins, and the tape carried on 3 to 4 s after each call was ended.
 - **Not measured:** battery. Android may play a MediaPlayer's MP3 on the phone's low-power sound chip with the screen off; a stream decoded by the app uses the processor instead.
+
+## Nero, 20 Dec 2026: pure black, one with the phone
+
+Mechack's words: "I've attached mockups created with chatgpt and gemini respectively. I want you to try something new and create a pure black finish, a finish which would blend seamlessly with the black bar around the screen of the Samsung Galaxy z fold 8 ultra."
+
+The mockups: one in glossy piano black with steel keys, one in brushed black with champagne keys. Both draw a line all round the player, so both still show where the phone stops and the player starts.
+
+- **Black with the pixels off.** Only #000000 turns an OLED's pixels off, as dark as the bezel. So Nero's metal has no colour, no grain and no fall-off of light. It is seen only by what it reflects.
+- **One reflection.** A single soft window of light with one crisp edge lies across the face, as on black lacquer, and slides with the tilt. It dies to nothing inside the panel, so no light ever reaches the rim.
+- **No outline.** Held still, the lid's edge isn't drawn. Tilted, its polished black chamfer catches the light at the corner facing the lamp, then lets it go as the hand settles.
+- **The bridge** is a lit shoulder rising out of the black and running off into it at the phone's edge.
+- **Steel, not champagne.** Keys and Hold in turned steel, the wheel in black chrome, NASTRO in its bright metal. The lamps' amber is the only colour on the face.
+- **Open,** both halves' frames go the same way; the compartment, battery bay and tray keep a fine polished cut, lit on the far side; the shelf is lined in black suede.
+- **Measured** (tools/black.py, every build): the pixels in the screen's outer rim that aren't exactly #000000. It must be none, the volume wheel apart.
+- **Settings:** the Finish row's swatches now sit beneath its words, as seven were too wide to sit beside them on the cover.
+- **Not seen on the Fold yet:** how the black meets the real bezel in daylight, where the glass reflects and the bezel may not match it, and whether the moving reflection smears, as dark greys can on OLED.

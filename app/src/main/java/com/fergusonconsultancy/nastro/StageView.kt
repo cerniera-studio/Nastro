@@ -94,7 +94,7 @@ class StageView(ctx: Context) : View(ctx) {
     private val changed = { invalidate() }
 
     init {
-        setBackgroundColor(0xFF07090B.toInt())
+        setBackgroundColor(0xFF000000.toInt())   // 20 Dec 2026: true black, as it shows for half a pixel at the crease
         Deck.onEvent = { e ->
             when (e) {
                 Deck.Event.KEY -> haptic(HapticFeedbackConstants.VIRTUAL_KEY)
