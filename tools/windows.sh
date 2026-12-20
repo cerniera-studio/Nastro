@@ -241,6 +241,24 @@ adb shell settings put system user_rotation 1; sleep 5
 timeout 20 adb exec-out screencap -p > showcase-cover-landscape.png && note "Showcase: the cover photographed, turned"
 adb shell settings put system user_rotation 0; sleep 2
 timeout 20 adb shell am force-stop $PKG
+
+# ---- 6. Nero (20 Dec 2026): the pure black finish on the Fold's own cover shape and the main screen, and
+# a count of how black it is: the screen's rim has to be #000000, as the bezel round it is
+finish() { adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; echo \"<map><string name=\\\"finish\\\">$1</string></map>\" > shared_prefs/settings.xml'"; }
+finish nero
+adb shell run-as $PKG cat shared_prefs/settings.xml
+adb shell wm density 420; adb shell wm size 1080x2520; sleep 3
+timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+sleep 8; shot nero-cover
+adb shell settings put system user_rotation 1; sleep 5; shot nero-cover-turned
+adb shell settings put system user_rotation 0; sleep 5
+adb shell input tap 540 2370; sleep 4; shot nero-settings
+timeout 20 adb shell am force-stop $PKG
+adb shell wm density 280; adb shell wm size 1503x1568; sleep 3
+timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+sleep 8; shot nero-main
+timeout 20 adb shell am force-stop $PKG
+for k in cover main; do python3 tools/black.py shot-win-nero-$k.png $k | tee -a $out; done
 timeout 20 adb shell wm size reset; timeout 20 adb shell wm density reset
 
 { echo "logcat after the windows test"; timeout 60 adb logcat -d; } > app-log-windows.txt

@@ -6,9 +6,11 @@ import android.graphics.BitmapShader
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -1205,10 +1207,16 @@ class Painter(ctx: Context) {
     class Finish(val stops: IntArray, val lid: IntArray, val key: IntArray, val ink: Int, val deep: Int, val chan: Int,
                  val etchLight: Boolean = false, val sym: Int = 0xB81E242C.toInt(), val lacquer: Boolean = false,
                  val inside: IntArray = intArrayOf(0xFF45586C.toInt(), 0xFF2F3D4C.toInt()),
-                 val aniso: Boolean = false, val coach: Boolean = false)
+                 val aniso: Boolean = false, val coach: Boolean = false, val nero: Boolean = false)
 
     private fun col(v: Number) = v.toInt()
     val finishes = linkedMapOf(
+        // 20 Dec 2026, Mechack: a pure black finish that blends seamlessly with the black round the Fold's screen.
+        // Its metal is #000000, pixels off, as the bezel is; see [neroGloss] and [neroEdge]. Keys in turned steel,
+        // so the lamps' amber is the only colour on the face
+        "nero" to Finish(intArrayOf(Color.BLACK, Color.BLACK, Color.BLACK), intArrayOf(Color.BLACK, Color.BLACK),
+            intArrayOf(col(0xFFD3D6D9), col(0xFF6C7177)), col(0xE0DCDFE2), col(0x99000000), col(0xFF08080A), true, col(0xEB0B0C0E), false,
+            intArrayOf(col(0xFF070708), Color.BLACK), nero = true),
         "visconti" to Finish(intArrayOf(col(0xFF0D6A3C), col(0xFF043F25), col(0xFF01120A)), intArrayOf(col(0xFF0F7543), col(0xFF054528)),
             intArrayOf(col(0xFFF1E6CD), col(0xFFB49A6A)), col(0xEBD9BB86), col(0x8C000000), col(0xFF03150D), true, col(0xD9463216), false,
             intArrayOf(col(0xFF123A28), col(0xFF06180F)), aniso = true, coach = true),
@@ -1247,6 +1255,7 @@ class Painter(ctx: Context) {
 
     /** Brushed anodised metal: horizontal on the body, vertical on the lid so it reads as its own panel. */
     private fun metal(c: Canvas, R: RectF, rad: Float, stops: IntArray, vertical: Boolean, lacquer: Boolean = false, aniso: Boolean = false) {
+        if (finish().nero) { neroGloss(c, R, rad); return }
         if (lacquer) {
             // clear-coated lacquer: deep colour darkening towards the edges, and one broad reflection
             p.shader = RadialGradient(R.left + R.width() * 0.35f, R.top + R.height() * 0.3f, max(R.width(), R.height()) * 0.85f, stops, floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
@@ -1277,6 +1286,53 @@ class Painter(ctx: Context) {
             c.drawRect(R, p); p.shader = null
         }
         c.restore()
+    }
+
+    /**
+     * Nero (20 Dec 2026). Mechack: a pure black that blends seamlessly with the black bar round the Fold's
+     * screen. On an OLED only #000000 does: the pixels are off, as the bezel is. So the metal is no colour at
+     * all, and is seen only by what it reflects, as polished black lacquer is in a dark room: one window's
+     * reflection with one crisp edge, sliding with the tilt. It always dies to nothing inside the panel, so
+     * wherever it slides no light ever reaches the rim to show where the player ends and the phone begins.
+     */
+    private fun neroGloss(c: Canvas, R: RectF, rad: Float) {
+        fill(Color.BLACK); c.drawRoundRect(R, rad, rad, p)
+        val w = R.width(); val h = R.height()
+        val cx = R.left + w * (0.42f + 0.14f * Light.x); val cy = R.top + h * (0.27f + 0.12f * Light.y)
+        // the reflection's reach: never as far as the nearest edge
+        val rx = min(cx - R.left, R.right - cx) * 0.96f; val ry = min(cy - R.top, R.bottom - cy) * 0.96f
+        if (rx < 1f || ry < 1f) return
+        val mask = RadialGradient(0f, 0f, 1f, intArrayOf(Color.BLACK, Color.BLACK.a(0.72f), Color.BLACK.a(0.2f), 0), floatArrayOf(0f, 0.45f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        mask.setLocalMatrix(android.graphics.Matrix().apply { setScale(rx, ry); postTranslate(cx, cy) })
+        // the window's light, brightest at its crisp edge, which runs down the face on the slant
+        val d = min(w, h) * 0.62f; val nx = 0.94f; val ny = 0.34f
+        val ex = cx + w * 0.1f
+        val light = 0xFFF1F4FA.toInt()
+        val band = LinearGradient(ex - nx * d, cy - ny * d, ex + nx * d, cy + ny * d,
+            intArrayOf(light.a(0.02f), light.a(0.17f), light.a(0.035f), 0), floatArrayOf(0f, 0.5f, 0.506f, 1f), Shader.TileMode.CLAMP)
+        p.isDither = true
+        shade(ComposeShader(mask, band, PorterDuff.Mode.SRC_IN)); c.drawRoundRect(R, rad, rad, p)
+        p.shader = null; p.isDither = false
+    }
+
+    /**
+     * Nero's lid edge (20 Dec 2026): the same chamfer, polished black. A black edge is seen only where it
+     * turns to the light, so it catches along the corner facing the lamp, a breath at the far corner, and
+     * between the two there is no line at all: the lid runs on into the phone. It follows the tilt.
+     */
+    private fun neroEdge(c: Canvas, Ld: RectF, lr: Float, cw: Float) {
+        val In = RectF(Ld.left + cw, Ld.top + cw, Ld.right - cw, Ld.bottom - cw)
+        val ir = max(lr - cw, lr * 0.35f)
+        val dx = Ld.width() * 0.22f * Light.x; val dy = Ld.height() * 0.12f * Light.y
+        fun lit(a: Float, far: Float) = LinearGradient(Ld.left + dx, Ld.top + dy, Ld.right + dx, Ld.bottom + dy,
+            intArrayOf(Color.WHITE.a(a), Color.WHITE.a(a * 0.35f), 0, 0, Color.WHITE.a(far)), floatArrayOf(0f, 0.12f, 0.3f, 0.86f, 1f), Shader.TileMode.CLAMP)
+        // the bevel's own width, polished
+        r.set(Ld.left + cw / 2, Ld.top + cw / 2, Ld.right - cw / 2, Ld.bottom - cw / 2)
+        s.color = Color.BLACK   // at full strength: the paint's own alpha would dim its shader
+        s.strokeWidth = cw; s.shader = lit(0.3f, 0.07f); c.drawRoundRect(r, max(0f, lr - cw / 2), max(0f, lr - cw / 2), s)
+        // the cut, where the bevel meets the face
+        s.strokeWidth = dp(0.8f); s.shader = lit(0.75f, 0.22f); c.drawRoundRect(In, ir, ir, s)
+        s.shader = null
     }
 
     /** Light from the upper left catches the top and left edges; the rest falls into shade. */
@@ -1697,16 +1753,16 @@ class Painter(ctx: Context) {
         // 5 Dec 2026 (night), Mechack: jet black, as deep as the black round the Fold's own screen, so the two
         // can't be told apart
         fill(if (black) Color.BLACK else F.stops[2]); if (R > 0) p.setShadowLayer(dp(24f), 0f, dp(10f), 0x99000000.toInt()); c.drawRoundRect(body, R, R, p); p.clearShadowLayer()
-        G.wheel?.let { wheel(c, it, live.volume) }
+        G.wheel?.let { wheel(c, it, live.volume, F.nero) }
         if (!black) metal(c, body, R, F.stops, false, F.lacquer, F.aniso)
-        if (!black && !F.lacquer && !F.aniso) {
+        if (!black && !F.lacquer && !F.aniso && !F.nero) {
             // one highlight over the shoulder (lacquer and anisotropic brushing carry their own)
             c.save(); path.reset(); path.addRoundRect(body, R, R, Path.Direction.CW); c.clipPath(path)
             p.shader = RadialGradient(body.left + w * (0.18f + 0.3f * Light.x), body.top + G.h * (0.02f + 0.12f * Light.y), w * 1.1f, Color.WHITE.a(0.32f), 0, Shader.TileMode.CLAMP)
             c.drawRect(body, p); p.shader = null
             c.restore()
         }
-        if (!black) bevel(c, body, R)
+        if (!black && !F.nero) bevel(c, body, R)
         G.wheel?.let { fill(Color.BLACK.a(0.35f)); r.set(it.left - dp(0.6f), it.top - dp(1.2f), it.left + it.width() * 0.5f, it.bottom + dp(1.2f)); c.drawRoundRect(r, dp(2f), dp(2f), p) }
 
         // the tabletop deck's front panel keeps its readout; the face has none (27 Nov 2026)
@@ -1719,7 +1775,7 @@ class Painter(ctx: Context) {
         fill(F.lid[1]); p.setShadowLayer(dp(3f), 0f, dp(1f), 0x47000000); c.drawRoundRect(Ld, lr, lr, p); p.clearShadowLayer()
         // brushed along its length, upright or on its side
         metal(c, Ld, lr, intArrayOf(F.lid[0], F.lid[1], if (F.lacquer || F.aniso) F.stops[2] else F.stops[1]), !G.wide, F.lacquer, F.aniso)
-        if (!F.lacquer && !F.aniso) {
+        if (!F.lacquer && !F.aniso && !F.nero) {
             c.save(); path.reset(); path.addRoundRect(Ld, lr, lr, Path.Direction.CW); c.clipPath(path)
             p.shader = RadialGradient(Ld.left + Ld.width() * (0.4f + 0.3f * Light.x), Ld.top + Ld.height() * (0.32f + 0.2f * Light.y), Ld.height() * 0.85f,
                 intArrayOf(Color.WHITE.a(0.22f), 0, Color.BLACK.a(0.14f)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
@@ -1729,7 +1785,8 @@ class Painter(ctx: Context) {
         if (G.chamfer > 0f) chamferEdge(c, Ld, lr, G.chamfer, F)
         s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.42f); r.set(Ld.left - dp(0.5f), Ld.top - dp(0.5f), Ld.right + dp(0.5f), Ld.bottom + dp(0.5f)); c.drawRoundRect(r, lr, lr, s)
         // the seam's lit edge; on lacquer, a champagne coachline
-        s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f); r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s)
+        // (Nero has none: a line all round would draw the very edge it is there to lose)
+        if (!F.nero) { s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f); r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s) }
 
         lens(c, G, detail, live)
         G.bar?.let { if (!G.joined) fanale(c, G, it, detail, live) }
@@ -1763,7 +1820,7 @@ class Painter(ctx: Context) {
     }
 
     /** The finish as it prints on the black body: light lettering, the keys' own knobs. */
-    private fun onBlack(F: Finish) = Finish(F.stops, F.lid, F.key, 0xD9E6E0D4.toInt(), F.deep, F.chan, true, F.sym, F.lacquer, F.inside, F.aniso, F.coach)
+    private fun onBlack(F: Finish) = Finish(F.stops, F.lid, F.key, 0xD9E6E0D4.toInt(), F.deep, F.chan, true, F.sym, F.lacquer, F.inside, F.aniso, F.coach, F.nero)
 
     /**
      * The wordmark's raised bar (5 Dec 2026, from the WM-J501): a bar of the lid's metal standing proud of
@@ -1820,12 +1877,24 @@ class Painter(ctx: Context) {
         // the same along its whole length, end for end (6 Dec 2026: one end looked fuller than the other)
         shade(LinearGradient(0f, 0f, 0f, D, intArrayOf(lerpColor(F.lid[0], Color.WHITE, 0.06f), F.lid[0], F.lid[1]), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP))
         c.drawRect(bb, p); p.shader = null
-        val bm = brush(max(L, D).toInt() + 2)
-        p.alpha = if (F.aniso) 242 else 190
-        c.drawBitmap(bm, Rect(0, 0, L.toInt() + 1, D.toInt() + 1), bb, p); p.alpha = 255
+        if (!F.nero) {
+            val bm = brush(max(L, D).toInt() + 2)
+            p.alpha = if (F.aniso) 242 else 190
+            c.drawBitmap(bm, Rect(0, 0, L.toInt() + 1, D.toInt() + 1), bb, p); p.alpha = 255
+        }
         // the shoulder rising out of the lid: lit along its crest, turning into shade where it meets the lid
         shade(LinearGradient(0f, 0f, 0f, sh * 1.4f, intArrayOf(Color.BLACK.a(0.28f), Color.WHITE.a(0.2f), Color.WHITE.a(0.04f), 0), floatArrayOf(0f, 0.3f, 0.65f, 1f), Shader.TileMode.CLAMP))
         c.drawRect(bb, p)
+        if (F.nero) {
+            // Nero: the shoulder's light is all there is of it, gone before the ends and before the lid's edge, so
+            // the bridge rises out of the black and runs off into it
+            shade(LinearGradient(0f, 0f, L, 0f, intArrayOf(Color.BLACK, 0, 0, Color.BLACK), floatArrayOf(0f, e / L * 1.3f, 1 - e / L * 1.3f, 1f), Shader.TileMode.CLAMP)); c.drawRect(bb, p)
+            p.shader = null; c.restore()
+            val crest = Path().apply { moveTo(0f, D); cubicTo(0f, D * 0.35f, e * 0.25f, 0f, e, 0f); lineTo(L - e, 0f); cubicTo(L - e * 0.25f, 0f, L, D * 0.35f, L, D) }
+            s.color = Color.BLACK; s.strokeWidth = dp(1f); s.shader = LinearGradient(0f, 0f, 0f, D * 0.8f, intArrayOf(Color.WHITE.a(0.62f), Color.WHITE.a(0.3f), 0), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(crest, s); s.shader = null
+            c.restore()
+        } else {
         // the ends, sweeping down: shaded as they turn away
         shade(LinearGradient(0f, 0f, e, 0f, intArrayOf(Color.BLACK.a(0.34f), Color.WHITE.a(0.12f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(0f, 0f, e, D, p)
         shade(LinearGradient(L, 0f, L - e, 0f, intArrayOf(Color.BLACK.a(0.34f), Color.WHITE.a(0.12f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)); c.drawRect(L - e, 0f, L, D, p)
@@ -1839,6 +1908,7 @@ class Painter(ctx: Context) {
         c.save(); c.translate(0f, dp(1f)); c.drawPath(crest, s); c.restore()
         s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.4f); c.drawPath(crest, s)
         c.restore()
+        }
         // NASTRO, stamped: big, bold, widely spaced, centred on the flat; in a frame of its own so that along
         // the top it reads the right way round
         c.save()
@@ -1996,6 +2066,7 @@ class Painter(ctx: Context) {
      * Where it meets the face, a crisp bright cut line, the face's edge just inside it.
      */
     private fun chamferEdge(c: Canvas, Ld: RectF, lr: Float, cw: Float, F: Finish) {
+        if (F.nero) { neroEdge(c, Ld, lr, cw); return }
         val In = RectF(Ld.left + cw, Ld.top + cw, Ld.right - cw, Ld.bottom - cw)
         val ir = max(lr - cw, lr * 0.35f)
         c.save()
@@ -2115,7 +2186,9 @@ class Painter(ctx: Context) {
             shade(LinearGradient(r.left + r.width() * Light.x * 0.25f, r.top + r.height() * Light.y * 0.1f, r.right, r.bottom,
                 intArrayOf(lerpColor(base, Color.WHITE, lift), lerpColor(base, Color.WHITE, lift * 0.35f), lerpColor(Fn.lid[1], Color.BLACK, 0.3f)), null, Shader.TileMode.CLAMP))
             c.drawRoundRect(r, rad + bv, rad + bv, p); p.shader = null
-            s.strokeWidth = dp(0.8f); s.color = Color.WHITE.a(if (lum > 0.55f) 0.4f else 0.6f); c.drawRoundRect(r, rad + bv, rad + bv, s)
+            s.strokeWidth = dp(0.8f); s.color = Color.WHITE.a(if (lum > 0.55f) 0.4f else 0.6f)
+            if (Fn.nero) { s.color = Color.BLACK; s.shader = LinearGradient(r.left, r.top, r.right, r.bottom, Color.WHITE.a(0.75f), Color.WHITE.a(0.26f), Shader.TileMode.CLAMP) }
+            c.drawRoundRect(r, rad + bv, rad + bv, s); s.shader = null
         } else {
             r.set(L.left - dp(2f), L.top - dp(2f), L.right + dp(2f), L.bottom + dp(2f))
             shade(LinearGradient(L.left, L.top, L.right, L.bottom, intArrayOf(0xFFF4F6F8.toInt(), 0xFF8B939C.toInt(), 0xFFD9DEE3.toInt()), null, Shader.TileMode.CLAMP))
@@ -2260,14 +2333,16 @@ class Painter(ctx: Context) {
      * with the volume; polished bevels at its two faces, a bright line along the drum's crown and its
      * curve darkening away from it, a glint that moves with the tilt, a dark slot where it leaves the body.
      */
-    private fun wheel(c: Canvas, Wl: RectF, volume: Float) {
+    private fun wheel(c: Canvas, Wl: RectF, volume: Float, nero: Boolean = false) {
         val rad = Wl.width() * 0.3f
         // its slot in the body
         fill(Color.BLACK); r.set(Wl.left - dp(1.5f), Wl.top - dp(2f), Wl.right, Wl.bottom + dp(2f)); c.drawRoundRect(r, rad, rad, p)
         c.save(); path.reset(); path.addRoundRect(Wl, rad, rad, Path.Direction.CW); c.clipPath(path)
         // the drum: satin champagne aluminium, lit along its crown
         p.shader = LinearGradient(Wl.left, 0f, Wl.right, 0f,
-            intArrayOf(0xFF3A3631.toInt(), 0xFF9C9284.toInt(), 0xFFEDE5D6.toInt(), 0xFFB9AE9C.toInt(), 0xFF4A443C.toInt()),
+            // in Nero, the same drum in black chrome: a bright crown, its sides gone into the black
+            if (nero) intArrayOf(0xFF050506.toInt(), 0xFF3C3F43.toInt(), 0xFFB4B8BD.toInt(), 0xFF4A4D52.toInt(), Color.BLACK)
+            else intArrayOf(0xFF3A3631.toInt(), 0xFF9C9284.toInt(), 0xFFEDE5D6.toInt(), 0xFFB9AE9C.toInt(), 0xFF4A443C.toInt()),
             floatArrayOf(0f, 0.25f, 0.5f, 0.72f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(Wl, p); p.shader = null
         // the knurl: two sets of fine ridges crossing, closing up towards the ends as the drum turns away
@@ -2368,7 +2443,7 @@ class Painter(ctx: Context) {
         // on the face, the switches sit on the black body (5 Dec 2026): their print is light
         val F = if (G.lid != null && G.lid?.contains(Hd) != true) onBlack(F0) else F0
         // its door, the battery door's twin (8 Dec 2026)
-        G.holdDoor?.let { D -> doorEdge(c, D, doorRadius(G, D)) }
+        G.holdDoor?.let { D -> doorEdge(c, D, doorRadius(G, D), F.nero) }
         // HOLD: a real slide; orange shows in the slot when it is on, as on the real thing
         recess(c, Hd, Hd.height() / 2, 0x99141820.toInt())
         val kw = Hd.width() * 0.44f
@@ -2422,7 +2497,7 @@ class Painter(ctx: Context) {
         }
         // the battery door: the settings live behind it
         val B = G.battery ?: return
-        doorEdge(c, B, doorRadius(G, B))
+        doorEdge(c, B, doorRadius(G, B), F.nero)
         // 4 Dec 2026 (later), Mechack: the needle meter was interesting but didn't belong on the face. The
         // charge is shown in the face's own language now: a fine slot machined across the door, as Hold's
         // slot is, with a light pipe in it lit to the charge, the bead bar's amber with its bright head. E
@@ -2436,9 +2511,9 @@ class Painter(ctx: Context) {
     private fun doorRadius(G: PlayerGeom, B: RectF) = if (G.lensR > 0f) min(G.lensR, B.height() * 0.4f) else B.height() * 0.18f
 
     /** A door's parting line in the body: a dark cut, its far lip catching the light. */
-    private fun doorEdge(c: Canvas, B: RectF, br0: Float) {
+    private fun doorEdge(c: Canvas, B: RectF, br0: Float, nero: Boolean = false) {
         s.strokeWidth = dp(0.9f); s.color = Color.BLACK.a(0.35f); c.drawRoundRect(B, br0, br0, s)
-        s.strokeWidth = dp(0.6f); s.color = Color.WHITE.a(0.45f); r.set(B.left + dp(0.6f), B.top + dp(0.6f), B.right - dp(0.6f), B.bottom - dp(0.6f)); c.drawRoundRect(r, br0, br0, s)
+        s.strokeWidth = dp(0.6f); s.color = Color.WHITE.a(if (nero) 0.3f else 0.45f); r.set(B.left + dp(0.6f), B.top + dp(0.6f), B.right - dp(0.6f), B.bottom - dp(0.6f)); c.drawRoundRect(r, br0, br0, s)
     }
 
     /**
@@ -2704,13 +2779,15 @@ class Painter(ctx: Context) {
         val lr = 5.4f * k
         fill(F.lid[1]); c.drawRoundRect(Ld, lr, lr, p)
         metal(c, Ld, lr, intArrayOf(F.lid[0], F.lid[1], if (F.lacquer || F.aniso) F.stops[2] else F.stops[1]), vertical, F.lacquer, F.aniso)
-        falloff(c, Ld, lr)
+        if (!F.nero) falloff(c, Ld, lr)
         chamferEdge(c, Ld, lr, cw, F)
         s.strokeWidth = dp(1f); s.color = Color.BLACK.a(0.42f); r.set(Ld.left - dp(0.5f), Ld.top - dp(0.5f), Ld.right + dp(0.5f), Ld.bottom + dp(0.5f)); c.drawRoundRect(r, lr, lr, s)
         // 12 Dec 2026: the seam's lit edge (a champagne coachline on the coachlined finishes), exactly as the cover's
         // lid has it, so the lid's edge is one treatment on both screens
-        s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f)
-        r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s)
+        if (!F.nero) {
+            s.strokeWidth = dp(0.6f); s.color = if (F.coach) 0x8CD9BB86.toInt() else Color.WHITE.a(0.5f)
+            r.set(Ld.left + dp(0.4f), Ld.top + dp(0.4f), Ld.right - dp(0.4f), Ld.bottom - dp(0.4f)); c.drawRoundRect(r, lr, lr, s)
+        }
         return RectF(Ld.left + cw, Ld.top + cw, Ld.right - cw, Ld.bottom - cw)
     }
 
@@ -2720,6 +2797,15 @@ class Painter(ctx: Context) {
      * the hole drawn after covers its middle.
      */
     private fun cut(c: Canvas, O: RectF, rad: Float, F: Finish) {
+        if (F.nero) {
+            // polished black, turning down into the hole: lit only on its far side, which faces the lamp
+            shade(LinearGradient(O.left + O.width() * Light.x * 0.2f, O.top + O.height() * Light.y * 0.1f, O.right, O.bottom,
+                intArrayOf(0xFF000000.toInt(), 0xFF0E0F10.toInt(), 0xFF3A3C3F.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP))
+            c.drawRoundRect(O, rad, rad, p); p.shader = null
+            s.color = Color.BLACK; s.strokeWidth = dp(0.8f); s.shader = LinearGradient(O.left, O.top, O.right, O.bottom, Color.WHITE.a(0.16f), Color.WHITE.a(0.5f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(O, rad, rad, s); s.shader = null
+            return
+        }
         val base = F.lid[0]
         val lum = (0.299f * Color.red(base) + 0.587f * Color.green(base) + 0.114f * Color.blue(base)) / 255f
         val lift = if (lum > 0.55f) 0.2f else 0.42f
@@ -2804,6 +2890,7 @@ class Painter(ctx: Context) {
      * machined chamfer just inside catches the light on the side the light comes from.
      */
     fun edge(c: Canvas, w: Float, h: Float, rad: Float, alpha: Float = 1f) {
+        if (finish().nero) return   // Nero is the bezel's own black: there is no edge to turn down
         if (alpha < 1f) { c.saveLayerAlpha(0f, 0f, w, h, (alpha * 255).toInt()); edge(c, w, h, rad); c.restore(); return }
         val e = dp(9f)
         // the turn-down: a soft shade gathering at the edge
@@ -3276,13 +3363,17 @@ class Painter(ctx: Context) {
 
     private val SUEDE = 0xFF17171A.toInt()
     private var suedeBmp: Bitmap? = null
+    private var suedeNero = false
+    /** Nero's case is lined in black suede, its nap just short of the lid's black. */
+    private val SUEDE_NERO = 0xFF080809.toInt()
     /** Charcoal suede (11 Dec 2026): a fine, random nap, matt, the light catching it only softly. */
-    private fun suedeTex(): Bitmap = suedeBmp ?: run {
+    private fun suedeTex(): Bitmap = suedeBmp?.takeIf { suedeNero == finish().nero } ?: run {
+        suedeNero = finish().nero
         val n = 128
         val rnd = java.util.Random(11)
         val px = IntArray(n * n) {
-            val v = 0x17 + (rnd.nextGaussian() * 3.2).toInt().coerceIn(-9, 9)
-            Color.rgb(v, v, (v + 3).coerceAtMost(255))
+            val v = if (suedeNero) 0x08 + (rnd.nextGaussian() * 2.6).toInt().coerceIn(-8, 8) else 0x17 + (rnd.nextGaussian() * 3.2).toInt().coerceIn(-9, 9)
+            Color.rgb(v, v, (v + if (suedeNero) 1 else 3).coerceAtMost(255))
         }
         Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888).also { suedeBmp = it }
     }
@@ -3421,7 +3512,7 @@ class Painter(ctx: Context) {
         // so they slide under the lips into the tray, as into a real drawer
         if (well != null) {
             val sh = dp(26f)
-            val ground = if (lux) SUEDE else 0xFF0E1216.toInt()
+            val ground = if (lux) (if (finish().nero) SUEDE_NERO else SUEDE) else 0xFF0E1216.toInt()
             shade(LinearGradient(0f, well.top, 0f, well.top + sh, intArrayOf(ground, ground.a(0.55f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP))
             c.drawRect(well.left, well.top, well.right, well.top + sh, p)
             shade(LinearGradient(0f, well.bottom, 0f, well.bottom - sh, intArrayOf(ground, ground.a(0.55f), 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP))
