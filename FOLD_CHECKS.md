@@ -20,14 +20,14 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Nero: pure black
 
-- [ ] In Nero, the cover's face and the black round the screen read as one, in daylight and in the dark
+- [x] In Nero, the cover's face and the black round the screen read as one, in daylight and in the dark
 - [ ] In Nero, the open screen's frame runs into the black round it <!-- giro: main -->
-- [ ] In Nero, tilting the phone slides one reflection across the black, with no smearing, and the lid's edge lights only while it moves
+- [x] In Nero, tilting the phone slides one reflection across the black, with no smearing, and the lid's edge lights only while it moves
 
 ## Light and controls
 
 - [x] Tilting the phone moves the light across the metal, and it settles upper left
-- [ ] In a dark room the keys' symbols are easy to read <!-- giro: dark -->
+- [x] In a dark room the keys' symbols are easy to read <!-- giro: dark -->
 
 ## Shapes
 
