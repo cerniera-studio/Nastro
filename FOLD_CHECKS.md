@@ -14,14 +14,14 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## The open Walkman
 
-- [ ] One even bezel all the way round, nothing overlapping the frame <!-- giro: main -->
-- [ ] The compartment's detail stays crisp: the packs, the hubs, the head, the guide posts <!-- giro: main -->
+- [x] One even bezel all the way round, nothing overlapping the frame <!-- giro: main -->
+- [x] The compartment's detail stays crisp: the packs, the hubs, the head, the guide posts <!-- giro: main -->
 - [x] The tape looks the same size on both screens as you fold and unfold
 
 ## Nero: pure black
 
 - [x] In Nero, the cover's face and the black round the screen read as one, in daylight and in the dark
-- [ ] In Nero, the open screen's frame runs into the black round it <!-- giro: main -->
+- [x] In Nero, the open screen's frame runs into the black round it <!-- giro: main -->
 - [x] In Nero, tilting the phone slides one reflection across the black, with no smearing, and the lid's edge lights only while it moves
 
 ## Light and controls
@@ -31,6 +31,6 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Shapes
 
-- [ ] Cover turned: the face turns with the phone, the keys reading upright
-- [ ] Main turned: the deck and the shelf upright, nothing over the crease
-- [ ] Half-folded: a tabletop deck, the compartment standing and the keys lying flat, and they work
+- [x] Cover turned: the face turns with the phone, the keys reading upright
+- [x] Main turned: the deck and the shelf upright, nothing over the crease
+- [x] Half-folded: a tabletop deck, the compartment standing and the keys lying flat, and they work
