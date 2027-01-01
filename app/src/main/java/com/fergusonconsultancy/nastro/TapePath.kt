@@ -43,7 +43,8 @@ class TapePath(private val ctx: Context, first: Track, private val offsetSecs: D
         fun lost()
     }
 
-    private class Seg(val track: Track, val from: Long, val offset: Double)
+    /** [dry]: how often the sound system had run out of music by the time this was threaded. */
+    private class Seg(val track: Track, val from: Long, val offset: Double, val dry: Int = 0)
 
     private val main = Handler(Looper.getMainLooper())
     private val lock = Object()
@@ -167,7 +168,7 @@ class TapePath(private val ctx: Context, first: Track, private val offsetSecs: D
                                 if (n == null) { done = true; endAt = written }
                                 else {
                                     src = n; fit = Fit.of(n.rate, r)
-                                    coming.addLast(Seg(f, written, 0.0))
+                                    coming.addLast(Seg(f, written, 0.0, o.underrunCount))
                                     // what follows this one is asked for once it is being heard
                                     synchronized(lock) { threaded = f; following = null }
                                 }
@@ -194,6 +195,8 @@ class TapePath(private val ctx: Context, first: Track, private val offsetSecs: D
                 if (!heard && wanted && head > 0) { tell { clock = played().toDouble(); clockAt = System.nanoTime(); heard = true } }
                 while (coming.isNotEmpty() && head >= coming.first().from) {
                     val n = coming.removeFirst()
+                    // What tells a gap of Nastro's own from one the phone made: tools/windows.sh reads it (Job 40)
+                    android.util.Log.i("Nastro", "ran on, dry ${o.underrunCount - n.dry}, ahead ${(written - head) * 1000 / r} ms")
                     tell { seg = n; threaded = null; says.ranOn(n.track) }
                 }
                 if (done && !told && head >= endAt) { told = true; tell { says.finished() } }
