@@ -134,12 +134,21 @@ timeout 20 adb shell am force-stop $PKG
 # What the phone actually plays is recorded (scrcpy, on the runner only) and the silence at the join measured
 # in it (tools/hole.py). A clock set against the deck's own place can't tell
 # a hole in the sound from the position settling after the change.
+# The emulator itself drops sound now and then (38 to 124 ms, anywhere in a recording), and on 1 Jan 2027 one fell on
+# the join and failed a sound build. So a gap is listened for again: Nastro's own is there every time, the emulator's isn't.
 REC=/tmp/scrcpy
 mkdir -p $REC && curl -sSL --retry 3 -o $REC.tgz https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-linux-x86_64-v3.3.4.tar.gz \
   && echo "0305d98c06178c67e12427bbf340c436d0d58c9e2a39bf9ffbbf8f54d7ef95a5  $REC.tgz" | sha256sum -c - && tar xzf $REC.tgz -C $REC --strip-components=1
 adb shell wm density 320; adb shell wm size 823x1920; sleep 3
-adb shell run-as $PKG rm -f files/deck.json shared_prefs/deck.xml   # from the top of side A
-timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
+play() { timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null; wait_playing; }
+from_a() {  # from the top of side A
+  adb shell am force-stop $PKG; sleep 1
+  adb shell run-as $PKG rm -f files/deck.json shared_prefs/deck.xml; play
+}
+from_b() {  # from where /tmp/deck.xml has the tape wound to, on side B
+  adb shell am force-stop $PKG; sleep 1
+  adb shell run-as $PKG rm -f files/deck.json; adb shell run-as $PKG cp /data/local/tmp/deck.xml shared_prefs/deck.xml; play
+}
 state() {  # the deck, and the phone's own idea of whether a call is on
   raw | python3 -c "
 import sys, json
@@ -148,7 +157,8 @@ except Exception: print('unread', end='')"
   echo " $(timeout 15 adb shell dumpsys audio | grep -m1 -oE 'MODE_(NORMAL|RINGTONE|IN_CALL|IN_COMMUNICATION)')"
 }
 raw() { timeout 15 adb shell run-as $PKG cat files/deck.json 2>/dev/null; }
-join() {  # <what> <side> <index of the second track on the side> <first tone> <second tone>: record through the join
+heard() {  # <side> <index of the second track on the side> <first tone> <second tone>: record through the join, and
+           # leave in HEARD "<ms of silence at the join> <longest elsewhere>", or "none <why>"
   : > join.txt; rm -f /tmp/join.wav
   timeout -k 5 120 $REC/scrcpy --no-video --no-window --no-control --no-playback --audio-codec=raw --record=/tmp/join.wav > scrcpy.txt 2>&1 &
   local rec=$!
@@ -160,19 +170,34 @@ import sys, json
 n = 0
 for l in sys.stdin:
     try:
-        d = json.loads(l); n = int(d['side'] == '$2' and d['track'] == $3 and d['pos'] > 6)
+        d = json.loads(l); n = int(d['side'] == '$1' and d['track'] == $2 and d['pos'] > 6)
     except Exception: pass
 print(n)")" = 1 ] && break
   done
   kill -TERM $rec; wait $rec; tail -5 scrcpy.txt; ls -l /tmp/join.wav
-  set -- "$1" $(python3 tools/hole.py /tmp/join.wav $4 $5 2>&1 | tail -1)
-  if [ "$2" = none ] || ! [ "$2" -ge 0 ] 2>/dev/null; then warn "Continuo, $1: the sound at the join could not be measured ($*); not counted. $(tail -1 scrcpy.txt) $(state)"
-  elif [ "$2" -le 30 ]; then note "Continuo, $1: one track ran into the next, $2 ms of silence between them (longest elsewhere in the recording $3 ms)"
-  else fail "Continuo, $1: $2 ms of silence between two tracks (longest elsewhere in the recording $3 ms)"; fi
+  HEARD=$(python3 tools/hole.py /tmp/join.wav $3 $4 2>&1 | tail -1)
 }
-if ! wait_playing; then warn "Continuo: playback never started; not checked"
+measured() { [ "${HEARD%% *}" -ge 0 ] 2>/dev/null; }
+join() {  # <what> <how to play it again> <side> <index> <first tone> <second tone>: judge the join between two tracks
+  local what=$1 again=$2 gaps="" n ms; shift 2
+  for n in 1 2 3; do
+    [ $n = 1 ] || $again || { warn "Continuo, $what: playback didn't start again for recording $n"; continue; }
+    heard "$@"; ms=${HEARD%% *}
+    if ! measured; then
+      warn "Continuo, $what: the sound at the join could not be measured in recording $n ($HEARD). $(tail -1 scrcpy.txt) $(state)"
+      [ -z "$gaps" ] && return   # nothing heard against it: not counted
+    elif [ "$ms" -le 30 ]; then
+      [ -z "$gaps" ] || warn "Continuo, $what: a gap of $gaps ms in the recording before this one, and none now: the emulator's, not Nastro's"
+      note "Continuo, $what: one track ran into the next, $ms ms of silence between them (longest elsewhere in the recording ${HEARD##* } ms)"; return
+    elif [ -n "$gaps" ]; then
+      fail "Continuo, $what: silence between two tracks each time it was played, $gaps ms and then $ms ms (longest elsewhere in the recording ${HEARD##* } ms)"; return
+    else gaps=$ms; fi
+  done
+  fail "Continuo, $what: $gaps ms of silence between two tracks, and it couldn't be played and measured again"
+}
+if ! from_a; then warn "Continuo: playback never started; not checked"
 else
-  join "MP3 into MP3" A 1 220 277.18
+  join "MP3 into MP3" from_a A 1 220 277.18
   # side B, wound to 25 s into its first track (the sides are 30 minutes): MP3 at 44.1 kHz into AAC at 48
   adb shell am force-stop $PKG; sleep 1
   timeout 15 adb shell run-as $PKG cat shared_prefs/deck.xml > /tmp/deck.xml
@@ -185,10 +210,8 @@ s = s.replace('</map>', '<float name="x_%s" value="%f" /><boolean name="b_%s" va
 open('/tmp/deck.xml', 'w').write(s)
 PY
   adb push /tmp/deck.xml /data/local/tmp/deck.xml >/dev/null; adb shell chmod 644 /data/local/tmp/deck.xml
-  adb shell run-as $PKG cp /data/local/tmp/deck.xml shared_prefs/deck.xml
-  timeout 30 adb shell am start -W --windowingMode 1 -n $PKG/.MainActivity --es play first >/dev/null
-  wait_playing; state
-  join "MP3 at 44.1 kHz into AAC at 48" B 1 329.63 440
+  from_b; state
+  join "MP3 at 44.1 kHz into AAC at 48" from_b B 1 329.63 440
   sleep 1; rec_end=$(state)
 
   # A call: it rings, is answered, and ends. The tape waits where it is, then carries on by itself.
