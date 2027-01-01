@@ -134,8 +134,10 @@ timeout 20 adb shell am force-stop $PKG
 # What the phone actually plays is recorded (scrcpy, on the runner only) and the silence at the join measured
 # in it (tools/hole.py). A clock set against the deck's own place can't tell
 # a hole in the sound from the position settling after the change.
-# The emulator itself drops sound now and then (38 to 124 ms, anywhere in a recording), and on 1 Jan 2027 one fell on
-# the join and failed a sound build. So a gap is listened for again: Nastro's own is there every time, the emulator's isn't.
+# The emulator itself drops sound now and then, anywhere in a recording (up to 187 ms, most of it in the first ones after
+# it starts), and on 1 Jan 2027 one fell on the join and failed a sound build. So a gap is listened for again. What
+# Nastro writes at a join is the same every time, so a gap in that is there every time; the one way it could gap only
+# now and then is by running dry, which it logs as it runs on, and that fails at once.
 REC=/tmp/scrcpy
 mkdir -p $REC && curl -sSL --retry 3 -o $REC.tgz https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-linux-x86_64-v3.3.4.tar.gz \
   && echo "0305d98c06178c67e12427bbf340c436d0d58c9e2a39bf9ffbbf8f54d7ef95a5  $REC.tgz" | sha256sum -c - && tar xzf $REC.tgz -C $REC --strip-components=1
@@ -158,8 +160,10 @@ except Exception: print('unread', end='')"
 }
 raw() { timeout 15 adb shell run-as $PKG cat files/deck.json 2>/dev/null; }
 heard() {  # <side> <index of the second track on the side> <first tone> <second tone>: record through the join, and
-           # leave in HEARD "<ms of silence at the join> <longest elsewhere>", or "none <why>"
+           # leave in HEARD "<ms of silence at the join> <longest elsewhere>", or "none <why>", and in DRY how often
+           # Nastro ran out of music at the join by its own account ("" if it didn't say)
   : > join.txt; rm -f /tmp/join.wav
+  local since; since=$(timeout 15 adb shell date +%s.000 | tr -d '\r')   # never cleared: crashes are looked for in it at the end
   timeout -k 5 120 $REC/scrcpy --no-video --no-window --no-control --no-playback --audio-codec=raw --record=/tmp/join.wav > scrcpy.txt 2>&1 &
   local rec=$!
   sleep 3; for i in $(seq 1 15); do adb shell input keyevent KEYCODE_VOLUME_UP; done   # the recorder's own route, turned up
@@ -176,10 +180,11 @@ print(n)")" = 1 ] && break
   done
   kill -TERM $rec; wait $rec; tail -5 scrcpy.txt; ls -l /tmp/join.wav
   HEARD=$(python3 tools/hole.py /tmp/join.wav $3 $4 2>&1 | tail -1)
+  DRY=$(timeout 15 adb logcat -d -T "$since" -s Nastro | grep -oE "ran on, dry [0-9]+" | tail -1 | grep -oE "[0-9]+$"); echo "dry: $DRY"
 }
 measured() { [ "${HEARD%% *}" -ge 0 ] 2>/dev/null; }
 join() {  # <what> <how to play it again> <side> <index> <first tone> <second tone>: judge the join between two tracks
-  local what=$1 again=$2 gaps="" n ms; shift 2
+  local what=$1 again=$2 gaps="" whose="" n ms; shift 2
   for n in 1 2 3; do
     [ $n = 1 ] || $again || { warn "Continuo, $what: playback didn't start again for recording $n"; continue; }
     heard "$@"; ms=${HEARD%% *}
@@ -187,11 +192,13 @@ join() {  # <what> <how to play it again> <side> <index> <first tone> <second to
       warn "Continuo, $what: the sound at the join could not be measured in recording $n ($HEARD). $(tail -1 scrcpy.txt) $(state)"
       [ -z "$gaps" ] && return   # nothing heard against it: not counted
     elif [ "$ms" -le 30 ]; then
-      [ -z "$gaps" ] || warn "Continuo, $what: a gap of $gaps ms in the recording before this one, and none now: the emulator's, not Nastro's"
+      [ -z "$gaps" ] || warn "Continuo, $what: a gap of $gaps ms in the recording before this one, and none now: $whose"
       note "Continuo, $what: one track ran into the next, $ms ms of silence between them (longest elsewhere in the recording ${HEARD##* } ms)"; return
+    elif [ "${DRY:-0}" -gt 0 ]; then
+      fail "Continuo, $what: $ms ms of silence between two tracks, and Nastro ran out of music there ($DRY times)"; return
     elif [ -n "$gaps" ]; then
       fail "Continuo, $what: silence between two tracks each time it was played, $gaps ms and then $ms ms (longest elsewhere in the recording ${HEARD##* } ms)"; return
-    else gaps=$ms; fi
+    else gaps=$ms; whose="the emulator's, as Nastro hadn't run dry"; [ -n "$DRY" ] || whose="Nastro didn't say whether it had run dry"; fi
   done
   fail "Continuo, $what: $gaps ms of silence between two tracks, and it couldn't be played and measured again"
 }
